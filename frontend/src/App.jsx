@@ -5,6 +5,7 @@ import remarkGfm from 'remark-gfm'
 import './App.css'
 
 const ANALYZE_TIMEOUT = 180000
+const API_BASE = import.meta.env.VITE_API_URL || ''
 
 const Logo = ({ className }) => (
   <svg className={className} viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -151,7 +152,7 @@ function App() {
         if (!githubUrl.trim()) {
           throw new Error('Please enter a GitHub URL')
         }
-        response = await fetch('/api/analyze', {
+        response = await fetch(`${API_BASE}/api/analyze`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ githubUrl: githubUrl.trim(), template }),
@@ -165,7 +166,7 @@ function App() {
         const formData = new FormData()
         formData.append('repo', zipFile)
         formData.append('template', template)
-        response = await fetch('/api/analyze', {
+        response = await fetch(`${API_BASE}/api/analyze`, {
           method: 'POST',
           body: formData,
           signal: controller.signal
@@ -246,7 +247,7 @@ function App() {
     setChatLoading(true)
 
     try {
-      const response = await fetch('/api/chat', {
+      const response = await fetch(`${API_BASE}/api/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ readme: currentReadme, message: msg }),

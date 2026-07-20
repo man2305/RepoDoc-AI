@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { modifyReadme } = require('../utils/chatModifier');
 
-const CHAT_TIMEOUT_MS = 15000;
+const CHAT_TIMEOUT_MS = 20000;
 
 router.post('/chat', async (req, res) => {
   let responded = false;
@@ -26,12 +26,12 @@ router.post('/chat', async (req, res) => {
       return res.status(400).json({ error: 'readme and message are required' });
     }
 
-    const updatedReadme = await modifyReadme(readme, message);
+    const result = await modifyReadme(readme, message);
 
     clearTimeout(timer);
     if (!responded) {
       responded = true;
-      res.json({ readme: updatedReadme, message });
+      res.json({ type: result.type, readme: result.content, message });
     }
   } catch (err) {
     clearTimeout(timer);

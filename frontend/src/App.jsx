@@ -259,13 +259,17 @@ function App() {
         throw new Error(data.message || data.error || 'Chat failed')
       }
 
-      setPendingReadme(data.readme)
-      setChatMessages(prev => [...prev, {
-        role: 'assistant',
-        content: 'Here\'s the proposed change. Review the preview, then click Apply to accept or Discard to reject.',
-        hasPending: true,
-      }])
-      setPreviewMode('rendered')
+      if (data.type === 'answer') {
+        setChatMessages(prev => [...prev, { role: 'assistant', content: data.readme }])
+      } else {
+        setPendingReadme(data.readme)
+        setChatMessages(prev => [...prev, {
+          role: 'assistant',
+          content: 'Here\'s the proposed change. Review the preview, then click Apply to accept or Discard to reject.',
+          hasPending: true,
+        }])
+        setPreviewMode('rendered')
+      }
     } catch (err) {
       setChatMessages(prev => [...prev, { role: 'assistant', content: `Error: ${err.message}` }])
     } finally {
@@ -561,6 +565,8 @@ function App() {
                     <div className="chat-empty">
                       <p>Ask me to modify the README</p>
                       <div className="chat-suggestions">
+                        <button onClick={() => { setChatInput('What sections are in this README?') }}>List sections</button>
+                        <button onClick={() => { setChatInput('What tech stack is used?') }}>Tech stack?</button>
                         <button onClick={() => { setChatInput('Add a badges section at the top') }}>Add badges</button>
                         <button onClick={() => { setChatInput('Make the overview shorter and more concise') }}>Shorten overview</button>
                         <button onClick={() => { setChatInput('Add usage examples with curl commands') }}>Add curl examples</button>

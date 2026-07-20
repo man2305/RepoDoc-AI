@@ -567,10 +567,10 @@ function App() {
                       <div className="chat-suggestions">
                         <button onClick={() => { setChatInput('What sections are in this README?') }}>List sections</button>
                         <button onClick={() => { setChatInput('What tech stack is used?') }}>Tech stack?</button>
+                        <button onClick={() => { setChatInput('Rewrite the overview to be more professional') }}>Rewrite overview</button>
                         <button onClick={() => { setChatInput('Add a badges section at the top') }}>Add badges</button>
-                        <button onClick={() => { setChatInput('Make the overview shorter and more concise') }}>Shorten overview</button>
-                        <button onClick={() => { setChatInput('Add usage examples with curl commands') }}>Add curl examples</button>
-                        <button onClick={() => { setChatInput('Reorder sections: put Installation before Features') }}>Reorder sections</button>
+                        <button onClick={() => { setChatInput('Make it shorter and more concise') }}>Shorten</button>
+                        <button onClick={() => { setChatInput('Add a section called Deployment Guide') }}>Add section</button>
                       </div>
                     </div>
                   )}

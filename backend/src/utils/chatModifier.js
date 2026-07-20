@@ -4,17 +4,17 @@ const { getModel } = require('../utils/llmClient');
 
 const parser = new StringOutputParser();
 
-let llmAvailable = true;
+let llmFailureCount = 0;
+const LLM_BACKOFF_THRESHOLD = 5;
 
 function detectIntent(instruction) {
   const lower = instruction.toLowerCase();
-  const modPatterns = /\b(add|remove|delete|replace|change|rename|reorder|move|put|shorten|rewrite|edit|update|make|fix|improve|expand|elaborate|add more|include)\b/i;
-  const qPatterns = /\b(what|how|why|which|where|when|who|can you|could you|tell me|explain|describe|summarize|list|show|give me|do we|does|is there|are there|is the|are the)\b/i;
   const endsWithQuestion = /\?\s*$/.test(instruction.trim());
+  const qPatterns = /\b(what|how|why|which|where|when|who|can you|could you|tell me|explain|describe|summarize|list|show|give me|do we|does|is there|are there|is the|are the)\b/i;
+  const modPatterns = /\b(add|remove|delete|replace|change|rename|reorder|move|put|shorten|rewrite|edit|update|make|fix|improve|expand|elaborate|add more|include|tone|style|formal|casual|friendl|professional)\b/i;
 
   if (endsWithQuestion || qPatterns.test(lower)) return 'question';
   if (modPatterns.test(lower)) return 'modification';
-  if (endsWithQuestion) return 'question';
   return 'modification';
 }
 
@@ -67,8 +67,15 @@ function answerQuestionFallback(readme, question) {
     }
   }
 
+  if (/count|how many/.test(lower)) {
+    const wordCount = lines.filter(l => l.trim()).length;
+    const codeBlocks = (readme.match(/```/g) || []).length / 2;
+    const links = (readme.match(/\[.*?\]\(.*?\)/g) || []).length;
+    return `**README Stats:**\n\n- ${headers.length} sections\n- ${wordCount} lines\n- ${Math.round(codeBlocks)} code blocks\n- ${links} links`;
+  }
+
   const wordCount = lines.filter(l => l.trim()).length;
-  return `**README Summary:**\n\n- ${headers.length} sections: ${headers.join(', ')}\n- ${wordCount} lines total\n- Use *"what's in the [section name] section"* to get details on any section.`;
+  return `**README Summary:**\n\n- ${headers.length} sections: ${headers.join(', ')}\n- ${wordCount} lines total\n\n> _For richer answers, the AI needs Gemini API access. Try again when quota is available._`;
 }
 
 function applyModificationFallback(readme, instruction) {
@@ -155,34 +162,24 @@ function applyModificationFallback(readme, instruction) {
     return { type: 'answer', content: `To add more detail, try being specific: e.g. *"add details to the Installation section"* or *"expand the Features section"*.` };
   }
 
-  return { type: 'answer', content: `I can help with modifications like:\n- **Add/remove sections**: "add a Testing section", "remove the License section"\n- **Reorder**: "put Features before Tech Stack"\n- **Edit text**: "replace 'old text' with 'new text'"\n- **Shorten**: "make it shorter"\n- **Expand**: "expand the Installation section"\n\nOr ask me anything about your README: "what sections are there?", "what's in the Features section?"` };
+  return { type: 'answer', content: `_AI is temporarily unavailable due to API limits. Try these commands instead:_\n\n**Modifications:**\n- "add a badges section at the top"\n- "remove the [section name] section"\n- "put [A] before [B]"\n- "replace 'old text' with 'new text'"\n- "add a section called [name]"\n- "make it shorter"\n- "expand the [section name] section"\n\n**Questions:**\n- "what sections are there?"\n- "what's in the Features section?"\n- "what tech is used?"\n\n_Or try again in a few minutes when API quota refreshes._` };
+}
+
+function shouldSkipLLM() {
+  return llmFailureCount >= LLM_BACKOFF_THRESHOLD;
 }
 
 async function modifyReadme(readme, instruction, context = {}) {
   const intent = detectIntent(instruction);
 
-  if (!llmAvailable) {
-    if (intent === 'question') {
-      return { type: 'answer', content: answerQuestionFallback(readme, instruction) };
-    }
-    return applyModificationFallback(readme, instruction);
-  }
-
-  try {
-    let model;
+  if (!shouldSkipLLM()) {
     try {
-      model = getModel();
-    } catch (e) {
-      llmAvailable = false;
-      if (intent === 'question') return { type: 'answer', content: answerQuestionFallback(readme, instruction) };
-      return applyModificationFallback(readme, instruction);
-    }
+      const model = getModel();
+      const chain = model.pipe(parser);
 
-    const chain = model.pipe(parser);
-
-    if (intent === 'question') {
-      const messages = [
-        new SystemMessage(`You are a helpful documentation assistant. The user will ask questions about a README.md file.
+      if (intent === 'question') {
+        const messages = [
+          new SystemMessage(`You are a helpful documentation assistant. The user will ask questions about a README.md file.
 
 RULES:
 - Answer based ONLY on the content of the README provided
@@ -191,24 +188,25 @@ RULES:
 - If the information is not in the README, say so honestly
 - Do NOT invent information not present in the document
 - You may reference line numbers or sections when helpful`),
-        new HumanMessage(`README.md content:
+          new HumanMessage(`README.md content:
 ${readme}
 
 User question: ${instruction}
 
 Answer the question based on the README content:`)
-      ];
+        ];
 
-      const result = await Promise.race([
-        chain.invoke(messages),
-        new Promise((_, reject) => setTimeout(() => reject(new Error('LLM timeout')), 12000)),
-      ]);
+        const result = await Promise.race([
+          chain.invoke(messages),
+          new Promise((_, reject) => setTimeout(() => reject(new Error('LLM timeout')), 20000)),
+        ]);
 
-      return { type: 'answer', content: result };
-    }
+        llmFailureCount = Math.max(0, llmFailureCount - 1);
+        return { type: 'answer', content: result };
+      }
 
-    const messages = [
-      new SystemMessage(`You are a documentation editor. The user will give you instructions to modify a README.md file.
+      const messages = [
+        new SystemMessage(`You are a documentation editor. The user will give you instructions to modify a README.md file.
 
 RULES:
 - Apply the user's instruction precisely
@@ -217,29 +215,39 @@ RULES:
 - If the user asks to add a section, write it in appropriate markdown and insert it in a logical place
 - If the user asks to remove a section, remove it entirely
 - If the user asks to rewrite a section, replace it completely
+- If the user asks to change tone, style, or wording — rewrite accordingly
 - Keep the overall structure and tone consistent
 - Return ONLY the modified markdown — no explanations, no wrapping
 - Do NOT invent features or code that doesn't exist in the project`),
-      new HumanMessage(`Current README.md:
+        new HumanMessage(`Current README.md:
 ${readme}
 
 User instruction: ${instruction}
 
 Return the complete modified README.md:`)
-    ];
+      ];
 
-    const result = await Promise.race([
-      chain.invoke(messages),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('LLM timeout')), 8000)),
-    ]);
+      const result = await Promise.race([
+        chain.invoke(messages),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('LLM timeout')), 15000)),
+      ]);
 
-    return { type: 'readme', content: result };
-  } catch (err) {
-    console.error('LLM error, using fallback:', err.message);
-    llmAvailable = false;
-    if (intent === 'question') return { type: 'answer', content: answerQuestionFallback(readme, instruction) };
-    return applyModificationFallback(readme, instruction);
+      llmFailureCount = Math.max(0, llmFailureCount - 1);
+      return { type: 'readme', content: result };
+    } catch (err) {
+      console.error('LLM error:', err.message);
+      llmFailureCount++;
+      if (intent === 'question') {
+        return { type: 'answer', content: answerQuestionFallback(readme, instruction) };
+      }
+      return applyModificationFallback(readme, instruction);
+    }
   }
+
+  if (intent === 'question') {
+    return { type: 'answer', content: answerQuestionFallback(readme, instruction) };
+  }
+  return applyModificationFallback(readme, instruction);
 }
 
 module.exports = { modifyReadme };

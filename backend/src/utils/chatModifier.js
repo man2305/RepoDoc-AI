@@ -1,8 +1,4 @@
-const { HumanMessage, SystemMessage } = require('@langchain/core/messages');
-const { StringOutputParser } = require('@langchain/core/output_parsers');
-const { getModel } = require('../utils/llmClient');
-
-const parser = new StringOutputParser();
+const PYTHON_SERVICE_URL = process.env.PYTHON_SERVICE_URL || 'http://127.0.0.1:3002';
 
 let llmFailureCount = 0;
 const LLM_BACKOFF_THRESHOLD = 5;
@@ -169,78 +165,46 @@ function shouldSkipLLM() {
   return llmFailureCount >= LLM_BACKOFF_THRESHOLD;
 }
 
+async function callPythonModify(readme, instruction, intent) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 25000);
+
+  try {
+    const response = await fetch(`${PYTHON_SERVICE_URL}/api/llm/modify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ readme, instruction, intent }),
+      signal: controller.signal,
+    });
+
+    clearTimeout(timeout);
+
+    if (response.status === 429) {
+      throw new Error('LLM quota exceeded');
+    }
+    if (!response.ok) {
+      const err = await response.json().catch(() => ({}));
+      throw new Error(err.error || `Python service error: ${response.status}`);
+    }
+
+    return await response.json();
+  } catch (err) {
+    clearTimeout(timeout);
+    throw err;
+  }
+}
+
 async function modifyReadme(readme, instruction, context = {}) {
   const intent = detectIntent(instruction);
 
   if (!shouldSkipLLM()) {
     try {
-      const model = getModel();
-      const chain = model.pipe(parser);
-
-      if (intent === 'question') {
-        const messages = [
-          new SystemMessage(`You are a helpful documentation assistant. The user will ask questions about a README.md file.
-
-RULES:
-- Answer based ONLY on the content of the README provided
-- Be concise and direct
-- Use markdown formatting for clarity
-- If the information is not in the README, say so honestly
-- Do NOT invent information not present in the document
-- You may reference line numbers or sections when helpful`),
-          new HumanMessage(`README.md content:
-${readme}
-
-User question: ${instruction}
-
-Answer the question based on the README content:`)
-        ];
-
-        const result = await Promise.race([
-          chain.invoke(messages),
-          new Promise((_, reject) => setTimeout(() => reject(new Error('LLM timeout')), 20000)),
-        ]);
-
-        llmFailureCount = Math.max(0, llmFailureCount - 1);
-        return { type: 'answer', content: result };
-      }
-
-      const messages = [
-        new SystemMessage(`You are a documentation editor. The user will give you instructions to modify a README.md file.
-
-RULES:
-- Apply the user's instruction precisely
-- Return the COMPLETE modified README.md — do not omit any sections
-- Preserve all existing markdown formatting (headers, tables, code blocks, lists)
-- If the user asks to add a section, write it in appropriate markdown and insert it in a logical place
-- If the user asks to remove a section, remove it entirely
-- If the user asks to rewrite a section, replace it completely
-- If the user asks to change tone, style, or wording — rewrite accordingly
-- Keep the overall structure and tone consistent
-- Return ONLY the modified markdown — no explanations, no wrapping
-- Do NOT invent features or code that doesn't exist in the project`),
-        new HumanMessage(`Current README.md:
-${readme}
-
-User instruction: ${instruction}
-
-Return the complete modified README.md:`)
-      ];
-
-      const result = await Promise.race([
-        chain.invoke(messages),
-        new Promise((_, reject) => setTimeout(() => reject(new Error('LLM timeout')), 15000)),
-      ]);
-
+      const result = await callPythonModify(readme, instruction, intent);
       llmFailureCount = Math.max(0, llmFailureCount - 1);
-      return { type: 'readme', content: result };
+      return result;
     } catch (err) {
-      console.error('LLM error:', err.message);
+      console.error('Python LLM error:', err.message);
       llmFailureCount++;
-      if (intent === 'question') {
-        return { type: 'answer', content: answerQuestionFallback(readme, instruction) };
-      }
-      return applyModificationFallback(readme, instruction);
     }
   }
 

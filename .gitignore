@@ -4,6 +4,8 @@ frontend/node_modules/
 backend/temp/
 backend/venv/
 frontend/dist/
+__pycache__/
+*.pyc
 *.log
 .env
 .env.local

@@ -8,12 +8,11 @@ const express = require('express');
 const cors = require('cors');
 const fs = require('fs');
 const path = require('path');
+const { spawn } = require('child_process');
 const healthRoutes = require('./routes/health');
 const analyzeRoutes = require('./routes/analyze');
 const chatRoutes = require('./routes/chat');
 
-// Ensure temp directories exist
-// Prevent uncaught exceptions from crashing the server
 process.on('uncaughtException', (err) => {
   console.error('Uncaught exception:', err.message);
 });
@@ -26,6 +25,42 @@ const tempDir = path.join(__dirname, '../temp');
 const uploadsDir = path.join(tempDir, 'uploads');
 if (!fs.existsSync(tempDir)) fs.mkdirSync(tempDir, { recursive: true });
 if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
+
+// ============================================================
+// Spawn Python LLM service
+// ============================================================
+function startPythonService() {
+  const pythonDir = path.join(__dirname, '../python-service');
+  const venvPython = path.join(__dirname, '../venv/Scripts/python.exe');
+  const pythonExe = fs.existsSync(venvPython) ? venvPython : 'python';
+
+  console.log(`Starting Python LLM service with: ${pythonExe}`);
+  const pythonProcess = spawn(pythonExe, ['app.py'], {
+    cwd: pythonDir,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env },
+  });
+
+  pythonProcess.stdout.on('data', (data) => {
+    console.log(`[Python] ${data.toString().trim()}`);
+  });
+
+  pythonProcess.stderr.on('data', (data) => {
+    console.error(`[Python] ${data.toString().trim()}`);
+  });
+
+  pythonProcess.on('error', (err) => {
+    console.error('Failed to start Python service:', err.message);
+  });
+
+  pythonProcess.on('exit', (code) => {
+    console.log(`Python service exited with code ${code}`);
+  });
+
+  return pythonProcess;
+}
+
+let pythonProc = null;
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -70,7 +105,7 @@ app.use((err, req, res, next) => {
 // Error handling middleware
 app.use((err, req, res, next) => {
   console.error('Unhandled error:', err);
-  res.status(500).json({ 
+  res.status(500).json({
     error: 'Internal server error',
     message: process.env.NODE_ENV === 'development' ? err.message : undefined
   });
@@ -79,6 +114,17 @@ app.use((err, req, res, next) => {
 // Start server
 app.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);
+  pythonProc = startPythonService();
+});
+
+// Graceful shutdown
+process.on('SIGTERM', () => {
+  if (pythonProc) pythonProc.kill();
+  process.exit(0);
+});
+process.on('SIGINT', () => {
+  if (pythonProc) pythonProc.kill();
+  process.exit(0);
 });
 
 module.exports = app;

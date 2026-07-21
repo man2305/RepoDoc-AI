@@ -540,13 +540,13 @@ function App() {
             )}
 
             {previewMode === 'rendered' && (
-                <div className={`readme-preview ${pendingReadme ? 'pending-preview' : ''}`}>
-                  <ReactMarkdown remarkPlugins={[remarkGfm]}>{pendingReadme || editedReadme || result.readme}</ReactMarkdown>
+                <div className="readme-preview">
+                  <ReactMarkdown remarkPlugins={[remarkGfm]}>{editedReadme || result.readme}</ReactMarkdown>
                 </div>
               )}
               {previewMode === 'raw' && (
-                <div className={`readme-raw ${pendingReadme ? 'pending-preview' : ''}`}>
-                  <pre><code>{pendingReadme || editedReadme || result.readme}</code></pre>
+                <div className="readme-raw">
+                  <pre><code>{editedReadme || result.readme}</code></pre>
                 </div>
               )}
               {previewMode === 'edit' && (

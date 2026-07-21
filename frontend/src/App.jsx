@@ -92,6 +92,7 @@ function App() {
   const [chatInput, setChatInput] = useState('')
   const [chatLoading, setChatLoading] = useState(false)
   const [llmWarning, setLlmWarning] = useState('')
+  const [quotaExhausted, setQuotaExhausted] = useState(false)
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme)
@@ -189,6 +190,7 @@ function App() {
       setResult(data)
       if (data.llmError) {
         setLlmWarning(data.llmError)
+        setQuotaExhausted(true)
       }
     } catch (err) {
       if (err.name === 'AbortError') {
@@ -232,6 +234,7 @@ function App() {
     setChatMessages([])
     setChatInput('')
     setLlmWarning('')
+    setQuotaExhausted(false)
   }
 
   const handleChatSend = async () => {
@@ -257,6 +260,15 @@ function App() {
 
       if (!response.ok) {
         throw new Error(data.message || data.error || 'Chat failed')
+      }
+
+      const isFallback = data.readme && (
+        data.readme.includes('AI is temporarily unavailable') ||
+        data.readme.includes('For richer answers') ||
+        data.readme.includes('API limits')
+      )
+      if (isFallback) {
+        setQuotaExhausted(true)
       }
 
       if (data.type === 'answer') {
@@ -560,17 +572,42 @@ function App() {
                   <ChatIcon />
                   <span>Modify README</span>
                 </div>
+                {quotaExhausted && (
+                  <div className="chat-quota-warning">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                      <line x1="12" y1="9" x2="12" y2="13" />
+                      <line x1="12" y1="17" x2="12.01" y2="17" />
+                    </svg>
+                    <span>AI quota exhausted. Using limited offline mode. Full AI returns tomorrow.</span>
+                  </div>
+                )}
                 <div className="chat-messages">
                   {chatMessages.length === 0 && (
                     <div className="chat-empty">
-                      <p>Ask me to modify the README</p>
+                      <p>{quotaExhausted ? 'Offline commands available:' : 'Ask me to modify the README'}</p>
                       <div className="chat-suggestions">
-                        <button onClick={() => { setChatInput('What sections are in this README?') }}>List sections</button>
-                        <button onClick={() => { setChatInput('What tech stack is used?') }}>Tech stack?</button>
-                        <button onClick={() => { setChatInput('Rewrite the overview to be more professional') }}>Rewrite overview</button>
-                        <button onClick={() => { setChatInput('Add a badges section at the top') }}>Add badges</button>
-                        <button onClick={() => { setChatInput('Make it shorter and more concise') }}>Shorten</button>
-                        <button onClick={() => { setChatInput('Add a section called Deployment Guide') }}>Add section</button>
+                        {quotaExhausted ? (
+                          <>
+                            <button onClick={() => { setChatInput('What sections are in this README?') }}>List sections</button>
+                            <button onClick={() => { setChatInput('Add a badges section at the top') }}>Add badges</button>
+                            <button onClick={() => { setChatInput('Remove the License section') }}>Remove section</button>
+                            <button onClick={() => { setChatInput('Put Features before Overview') }}>Reorder sections</button>
+                            <button onClick={() => { setChatInput("Replace 'Project' with 'My App'") }}>Replace text</button>
+                            <button onClick={() => { setChatInput('Make it shorter') }}>Shorten</button>
+                            <button onClick={() => { setChatInput('Add a section called Deployment Guide') }}>Add section</button>
+                            <button onClick={() => { setChatInput('Expand the Features section') }}>Expand section</button>
+                          </>
+                        ) : (
+                          <>
+                            <button onClick={() => { setChatInput('What sections are in this README?') }}>List sections</button>
+                            <button onClick={() => { setChatInput('What tech stack is used?') }}>Tech stack?</button>
+                            <button onClick={() => { setChatInput('Rewrite the overview to be more professional') }}>Rewrite overview</button>
+                            <button onClick={() => { setChatInput('Add a badges section at the top') }}>Add badges</button>
+                            <button onClick={() => { setChatInput('Make it shorter and more concise') }}>Shorten</button>
+                            <button onClick={() => { setChatInput('Add a section called Deployment Guide') }}>Add section</button>
+                          </>
+                        )}
                       </div>
                     </div>
                   )}

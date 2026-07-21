@@ -906,6 +906,22 @@
   color: var(--text-primary);
 }
 
+.chat-quota-warning {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.625rem 1rem;
+  background: rgba(245, 158, 11, 0.08);
+  border-bottom: 1px solid rgba(245, 158, 11, 0.2);
+  font-size: 0.75rem;
+  color: #b45309;
+}
+
+[data-theme="dark"] .chat-quota-warning {
+  background: rgba(245, 158, 11, 0.12);
+  color: #fbbf24;
+}
+
 .chat-messages {
   flex: 1;
   overflow-y: auto;

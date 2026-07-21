@@ -22,12 +22,12 @@ function answerQuestionFallback(readme, question) {
 
   let currentSection = null;
   for (const line of lines) {
-    const headerMatch = line.match(/^(#{1,3})\s+(.+)/);
+    const headerMatch = line.match(/^##\s+(.+)/);
     if (headerMatch) {
-      currentSection = headerMatch[2].trim();
+      currentSection = headerMatch[1].trim();
       headers.push(currentSection);
       sections[currentSection] = [];
-    } else if (currentSection) {
+    } else if (currentSection && !line.startsWith('#')) {
       sections[currentSection].push(line);
     }
   }

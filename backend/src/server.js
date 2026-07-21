@@ -31,8 +31,11 @@ if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
 // ============================================================
 function startPythonService() {
   const pythonDir = path.join(__dirname, '../python-service');
-  const venvPython = path.join(__dirname, '../venv/Scripts/python.exe');
-  const pythonExe = fs.existsSync(venvPython) ? venvPython : 'python';
+  const venvPythonWin = path.join(__dirname, '../venv/Scripts/python.exe');
+  const venvPythonLinux = path.join(__dirname, '../venv/bin/python');
+  const pythonExe = fs.existsSync(venvPythonWin) ? venvPythonWin
+    : fs.existsSync(venvPythonLinux) ? venvPythonLinux
+    : 'python3';
 
   console.log(`Starting Python LLM service with: ${pythonExe}`);
   const pythonProcess = spawn(pythonExe, ['app.py'], {

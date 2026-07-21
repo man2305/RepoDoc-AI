@@ -5,7 +5,8 @@
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
-    "dev": "nodemon src/server.js"
+    "dev": "nodemon src/server.js",
+    "build": "python3 -m venv venv && venv/bin/pip install -r python-service/requirements.txt"
   },
   "dependencies": {
     "adm-zip": "^0.5.10",

@@ -4,7 +4,7 @@ services:
     runtime: node
     region: oregon
     rootDir: backend
-    buildCommand: npm install
+    buildCommand: npm install && python3 -m venv venv && venv/bin/pip install -r python-service/requirements.txt
     startCommand: node src/server.js
     healthCheckPath: /api/health
     envVars:

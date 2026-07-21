@@ -559,22 +559,22 @@ async function runAnalysis(projectPath, options = {}) {
     return imp.slice(0, 10);
   })();
 
-  // --- LLM analysis (parallel, with fallbacks) ---
+  // --- LLM analysis (all parallel) ---
   let llmResults = { overview: '', features: [], usage: '', improvements: [], architecture: [] };
 
   if (!options.skipLlm) {
     try {
-      llmResults = await runAllAnalyses(context, techStack);
+      const [sections, enriched] = await Promise.all([
+        runAllAnalyses(context, techStack),
+        enrichRoutes(apiRoutes, context).catch(err => {
+          console.error('Route enrichment failed:', err.message);
+          return apiRoutes.map(r => ({ ...r, purpose: guessRoutePurpose(r.endpoint) }));
+        }),
+      ]);
+      llmResults = sections;
+      apiRoutes = enriched;
     } catch (error) {
       console.error('LLM analysis failed:', error.message);
-    }
-
-    try {
-      const enriched = await enrichRoutes(apiRoutes, context);
-      if (enriched !== apiRoutes) apiRoutes = enriched;
-    } catch (error) {
-      console.error('Route enrichment failed:', error.message);
-      apiRoutes = apiRoutes.map(r => ({ ...r, purpose: guessRoutePurpose(r.endpoint) }));
     }
   } else {
     apiRoutes = apiRoutes.map(r => ({ ...r, purpose: guessRoutePurpose(r.endpoint) }));

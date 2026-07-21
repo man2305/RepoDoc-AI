@@ -14,6 +14,22 @@ function detectIntent(instruction) {
   return 'modification';
 }
 
+function cleanForChat(text, maxLines = 15) {
+  return text
+    .split('\n')
+    .filter(l => {
+      if (l.startsWith('|')) return false;
+      if (l.startsWith('```')) return false;
+      if (/^\|[-:]+\|$/.test(l.trim())) return false;
+      return true;
+    })
+    .map(l => l.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/`([^`]+)`/g, '$1'))
+    .filter(l => l.trim())
+    .slice(0, maxLines)
+    .join('\n')
+    .trim();
+}
+
 function answerQuestionFallback(readme, question) {
   const lower = question.toLowerCase();
   const lines = readme.split('\n');
@@ -34,36 +50,45 @@ function answerQuestionFallback(readme, question) {
 
   const targetSection = headers.find(h => lower.includes(h.toLowerCase()));
   if (targetSection) {
-    const content = sections[targetSection].join('\n').trim();
-    return `**${targetSection}**\n\n${content || '_Section is empty._'}`;
+    const content = cleanForChat(sections[targetSection].join('\n'));
+    if (!content) return `**${targetSection}**\n\n_Section exists but has no readable content._`;
+    return `**${targetSection}**\n\n${content}`;
   }
 
   if (/(?:what|which)\s+(?:section|part)/.test(lower) || /list\s+(?:all\s+)?(?:section|part)/.test(lower)) {
-    const display = headers.length > 20 ? headers.slice(0, 20) : headers;
+    const display = headers.slice(0, 15);
     const list = display.map((h, i) => `${i + 1}. ${h}`).join('\n');
-    const more = headers.length > 20 ? `\n\n...and ${headers.length - 20} more` : '';
-    return `**Sections in this README:**\n\n${list}\n\nTotal: ${headers.length} sections.${more}`;
+    const more = headers.length > 15 ? `\n\n_...and ${headers.length - 15} more sections_` : '';
+    return `**${headers.length} sections in this README:**\n\n${list}${more}`;
   }
 
   if (/(?:what|which)\s+(?:tech|stack|framework|library|dependencies|language)/.test(lower)) {
-    const techLines = lines.filter(l => /(?:tech|stack|framework|language|built with|using)/i.test(l));
-    if (techLines.length) return `**Tech mentions found:**\n\n${techLines.map(l => `- ${l.trim()}`).join('\n')}`;
+    const techIdx = lines.findIndex(l => /^##\s+.*tech/i.test(l));
+    if (techIdx >= 0) {
+      const content = cleanForChat(lines.slice(techIdx + 1, techIdx + 20).join('\n'));
+      if (content) return `**Tech Stack:**\n\n${content}`;
+    }
+    return `_Tech stack info not found in README. The generated README should include a Tech Stack section._`;
   }
 
   if (/(?:what|which)\s+(?:file|folder|directory)/.test(lower)) {
-    const treeStart = lines.findIndex(l => /(?:project\s+)?structure/i.test(l));
+    const treeStart = lines.findIndex(l => /(?:project\s+)?structure/i.test(l) && /^##/.test(l));
     if (treeStart >= 0) {
-      const treeLines = lines.slice(treeStart + 1).filter(l => l.trim() && !l.startsWith('#'));
-      return `**Project Structure:**\n\n${treeLines.join('\n')}`;
+      const treeLines = lines.slice(treeStart + 1)
+        .filter(l => l.trim() && !l.startsWith('#') && !l.startsWith('|'))
+        .slice(0, 20);
+      if (treeLines.length) return `**Project Structure:**\n\n\`\`\`\n${treeLines.join('\n')}\n\`\`\``;
     }
+    return `_Project structure not found in README._`;
   }
 
   if (/(?:summary|overview|what is (?:this|it)|about)/.test(lower)) {
-    const overviewIdx = lines.findIndex(l => /(?:overview|about|description)/i.test(l) && /^##/.test(l));
+    const overviewIdx = lines.findIndex(l => /^##\s+.*(?:overview|about|description)/i.test(l));
     if (overviewIdx >= 0) {
-      const content = lines.slice(overviewIdx + 1).filter(l => l.trim() && !l.startsWith('##')).join('\n').trim();
-      return `**Overview:**\n\n${content || '_No overview section found._'}`;
+      const content = cleanForChat(lines.slice(overviewIdx + 1, overviewIdx + 15).join('\n'));
+      if (content) return `**Overview:**\n\n${content}`;
     }
+    return `_Overview section not found._`;
   }
 
   if (/count|how many/.test(lower)) {
@@ -74,7 +99,8 @@ function answerQuestionFallback(readme, question) {
   }
 
   const wordCount = lines.filter(l => l.trim()).length;
-  return `**README Summary:**\n\n- **${headers.length} sections:** ${headers.slice(0, 15).join(', ')}${headers.length > 15 ? '...' : ''}\n- ${wordCount} lines total`;
+  const shortList = headers.slice(0, 8).join(', ');
+  return `**README Summary:**\n\n- **${headers.length} sections:** ${shortList}${headers.length > 8 ? ', ...' : ''}\n- ${wordCount} lines total`;
 }
 
 function applyModificationFallback(readme, instruction) {
@@ -158,10 +184,10 @@ function applyModificationFallback(readme, instruction) {
       }
       return { type: 'readme', content: updated.join('\n').replace(/\n{3,}/g, '\n\n').trim() };
     }
-    return { type: 'answer', content: 'To add more detail, try being specific: e.g. *"add details to the Installation section"* or *"expand the Features section"*.' };
+    return { type: 'answer', content: 'Try being specific, like *"expand the Installation section"* or *"add details to Features"*.' };
   }
 
-  return { type: 'answer', content: 'AI quota is currently unavailable. Here are commands you can use:\n\n**Modifications:**\n- "add a badges section at the top"\n- "remove the [section name] section"\n- "put [A] before [B]"\n- \'replace "old text" with "new text"\n- "add a section called [name]"\n- "make it shorter"\n- "expand the [section name] section"\n\n**Questions:**\n- "what sections are there?"\n- "what tech is used?"' };
+  return { type: 'answer', content: '**Available commands:**\n\n**Modify:**\n- Add a badges section\n- Remove the [section] section\n- Put [A] before [B]\n- Replace "old" with "new"\n- Add a section called [name]\n- Make it shorter\n- Expand the [section] section\n\n**Ask:**\n- What sections are there?\n- What tech is used?\n- What is in the Features section?' };
 }
 
 async function callPythonModify(readme, instruction, intent) {

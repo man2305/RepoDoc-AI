@@ -22,8 +22,8 @@ function answerQuestionFallback(readme, question) {
 
   let currentSection = null;
   for (const line of lines) {
-    const headerMatch = line.match(/^##\s+(.+)/);
-    if (headerMatch) {
+    if (/^##\s+/.test(line) && !/^###/.test(line)) {
+      const headerMatch = line.match(/^##\s+(.+)/);
       currentSection = headerMatch[1].trim();
       headers.push(currentSection);
       sections[currentSection] = [];
@@ -39,7 +39,10 @@ function answerQuestionFallback(readme, question) {
   }
 
   if (/(?:what|which)\s+(?:section|part)/.test(lower) || /list\s+(?:all\s+)?(?:section|part)/.test(lower)) {
-    return `**Sections in this README:**\n\n${headers.map((h, i) => `${i + 1}. ${h}`).join('\n')}\n\nTotal: ${headers.length} sections.`;
+    const display = headers.length > 20 ? headers.slice(0, 20) : headers;
+    const list = display.map((h, i) => `${i + 1}. ${h}`).join('\n');
+    const more = headers.length > 20 ? `\n\n...and ${headers.length - 20} more` : '';
+    return `**Sections in this README:**\n\n${list}\n\nTotal: ${headers.length} sections.${more}`;
   }
 
   if (/(?:what|which)\s+(?:tech|stack|framework|library|dependencies|language)/.test(lower)) {
@@ -71,7 +74,7 @@ function answerQuestionFallback(readme, question) {
   }
 
   const wordCount = lines.filter(l => l.trim()).length;
-  return `**README Summary:**\n\n- ${headers.length} sections: ${headers.join(', ')}\n- ${wordCount} lines total`;
+  return `**README Summary:**\n\n- **${headers.length} sections:** ${headers.slice(0, 15).join(', ')}${headers.length > 15 ? '...' : ''}\n- ${wordCount} lines total`;
 }
 
 function applyModificationFallback(readme, instruction) {

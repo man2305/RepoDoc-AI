@@ -68,50 +68,6 @@ const ChatIcon = () => (
   </svg>
 )
 
-function computeDiff(oldText, newText) {
-  const oldLines = oldText.split('\n')
-  const newLines = newText.split('\n')
-  const result = []
-  const maxLen = Math.max(oldLines.length, newLines.length)
-
-  let i = 0, j = 0
-  while (i < oldLines.length || j < newLines.length) {
-    if (i < oldLines.length && j < newLines.length && oldLines[i] === newLines[j]) {
-      result.push({ type: 'same', text: newLines[j] })
-      i++; j++
-    } else if (j < newLines.length && (i >= oldLines.length || !oldLines.includes(newLines[j]))) {
-      result.push({ type: 'add', text: newLines[j] })
-      j++
-    } else if (i < oldLines.length && (j >= newLines.length || !newLines.includes(oldLines[i]))) {
-      result.push({ type: 'remove', text: oldLines[i] })
-      i++
-    } else {
-      result.push({ type: 'remove', text: oldLines[i] })
-      result.push({ type: 'add', text: newLines[j] })
-      i++; j++
-    }
-  }
-  return result
-}
-
-function DiffPreview({ oldText, newText }) {
-  const diff = computeDiff(oldText, newText)
-  return (
-    <div className="diff-preview">
-      {diff.map((line, i) => (
-        <div key={i} className={`diff-line diff-${line.type}`}>
-          <span className="diff-marker">
-            {line.type === 'add' ? '+' : line.type === 'remove' ? '-' : '\u00A0'}
-          </span>
-          <span className="diff-text">
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>{line.text || '\u00A0'}</ReactMarkdown>
-          </span>
-        </div>
-      ))}
-    </div>
-  )
-}
-
 function App() {
   const [mode, setMode] = useState('url')
   const [githubUrl, setGithubUrl] = useState('')
@@ -137,7 +93,6 @@ function App() {
   const [chatLoading, setChatLoading] = useState(false)
   const [llmWarning, setLlmWarning] = useState('')
   const [quotaExhausted, setQuotaExhausted] = useState(false)
-  const [originalReadme, setOriginalReadme] = useState('')
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme)
@@ -233,7 +188,6 @@ function App() {
       }
 
       setResult(data)
-      setOriginalReadme(data.readme)
       if (data.llmError) {
         setLlmWarning(data.llmError)
         setQuotaExhausted(true)
@@ -336,7 +290,6 @@ function App() {
   }
 
   const handleApplyPending = () => {
-    setOriginalReadme(pendingReadme)
     setEditedReadme(pendingReadme)
     setPendingReadme('')
     setChatMessages(prev => [...prev, { role: 'user', content: 'Applied' }])
@@ -588,20 +541,12 @@ function App() {
 
             {previewMode === 'rendered' && (
                 <div className={`readme-preview ${pendingReadme ? 'pending-preview' : ''}`}>
-                  {pendingReadme ? (
-                    <DiffPreview oldText={originalReadme} newText={pendingReadme} />
-                  ) : (
-                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{editedReadme || result.readme}</ReactMarkdown>
-                  )}
+                  <ReactMarkdown remarkPlugins={[remarkGfm]}>{pendingReadme || editedReadme || result.readme}</ReactMarkdown>
                 </div>
               )}
               {previewMode === 'raw' && (
                 <div className={`readme-raw ${pendingReadme ? 'pending-preview' : ''}`}>
-                  {pendingReadme ? (
-                    <DiffPreview oldText={originalReadme} newText={pendingReadme} />
-                  ) : (
-                    <pre><code>{editedReadme || result.readme}</code></pre>
-                  )}
+                  <pre><code>{pendingReadme || editedReadme || result.readme}</code></pre>
                 </div>
               )}
               {previewMode === 'edit' && (

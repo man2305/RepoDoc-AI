@@ -613,7 +613,9 @@ function App() {
                   )}
                   {chatMessages.map((msg, i) => (
                     <div key={i} className={`chat-message ${msg.role}`}>
-                      <div className="chat-bubble">{msg.content}</div>
+                      <div className="chat-bubble">
+                        <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
+                      </div>
                       {msg.hasPending && pendingReadme && (
                         <div className="pending-actions">
                           <button onClick={handleApplyPending} className="dot-btn dot-apply" title="Apply" />

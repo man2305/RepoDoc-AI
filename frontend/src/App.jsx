@@ -101,9 +101,11 @@ function DiffPreview({ oldText, newText }) {
       {diff.map((line, i) => (
         <div key={i} className={`diff-line diff-${line.type}`}>
           <span className="diff-marker">
-            {line.type === 'add' ? '+' : line.type === 'remove' ? '-' : ' '}
+            {line.type === 'add' ? '+' : line.type === 'remove' ? '-' : '\u00A0'}
           </span>
-          <span className="diff-text">{line.text}</span>
+          <span className="diff-text">
+            <ReactMarkdown remarkPlugins={[remarkGfm]}>{line.text || '\u00A0'}</ReactMarkdown>
+          </span>
         </div>
       ))}
     </div>

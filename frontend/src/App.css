@@ -1193,6 +1193,54 @@
   flex: 1;
 }
 
+.diff-text p {
+  margin: 0;
+  display: inline;
+}
+
+.diff-text h1, .diff-text h2, .diff-text h3,
+.diff-text h4, .diff-text h5, .diff-text h6 {
+  display: inline;
+  font-size: inherit;
+  margin: 0;
+}
+
+.diff-text ul, .diff-text ol {
+  margin: 0;
+  padding-left: 1.25rem;
+  display: inline;
+}
+
+.diff-text li {
+  display: inline;
+  margin: 0;
+}
+
+.diff-text code {
+  font-size: 0.8125rem;
+}
+
+.diff-text pre {
+  margin: 0.25rem 0;
+  background: rgba(0, 0, 0, 0.05);
+  padding: 0.375rem 0.5rem;
+  border-radius: 4px;
+}
+
+[data-theme="dark"] .diff-text pre {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.diff-text blockquote {
+  margin: 0;
+  padding-left: 0.5rem;
+  border-left: 2px solid var(--border-default);
+}
+
+.diff-text a {
+  color: var(--accent);
+}
+
 .chat-bubble.typing {
   display: flex;
   gap: 4px;

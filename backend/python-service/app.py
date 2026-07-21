@@ -17,7 +17,6 @@ from prompts import (
     ENROUTES_SYSTEM,
 )
 from langchain_core.messages import SystemMessage, HumanMessage
-from chat_modifier import modify_readme as chat_modify_readme
 
 app = Flask(__name__)
 CORS(app)
@@ -66,25 +65,6 @@ def modify_readme():
 # ============================================================
 # SECTION GENERATION ENDPOINTS
 # ============================================================
-
-@app.route('/api/llm/chat', methods=['POST'])
-def chat():
-    data = request.get_json()
-    readme = data.get('readme', '')
-    instruction = data.get('instruction', '')
-
-    if not readme or not instruction:
-        return jsonify({'error': 'readme and instruction are required'}), 400
-
-    try:
-        result = chat_modify_readme(readme, instruction)
-        return jsonify(result)
-    except Exception as e:
-        error_msg = str(e)
-        if '429' in error_msg or 'quota' in error_msg.lower():
-            return jsonify({'error': 'LLM quota exceeded', 'retryable': True}), 429
-        return jsonify({'error': error_msg}), 500
-
 
 @app.route('/api/llm/generate', methods=['POST'])
 def generate_section():

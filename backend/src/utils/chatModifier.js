@@ -55,7 +55,10 @@ async function modifyReadme(readme, instruction, context = {}) {
     if (err.message.includes('quota') || err.message.includes('429')) {
       return { type: 'answer', content: 'AI quota exhausted. Try again later.' };
     }
-    return { type: 'answer', content: 'Response took too much time. Try again later.' };
+    if (err.cause?.code === 'ECONNREFUSED' || err.message.includes('ECONNREFUSED') || err.message.includes('fetch failed')) {
+      return { type: 'answer', content: 'AI service is not available. The Python LLM service failed to start on the server.' };
+    }
+    return { type: 'answer', content: `AI service error: ${err.message}` };
   }
 }
 

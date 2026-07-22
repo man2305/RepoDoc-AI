@@ -211,8 +211,6 @@ async function runAllAnalyses(context, techStack) {
     generateOverview(context, techStack),
     generateFeatures(context, techStack),
     generateUsage(context, techStack),
-    generateImprovements(context, techStack),
-    generateArchitecture(context, techStack),
   ]);
 
   const get = (idx, fallback) =>
@@ -222,8 +220,8 @@ async function runAllAnalyses(context, techStack) {
     overview: get(0, ''),
     features: Array.isArray(get(1, [])) ? get(1, []) : [],
     usage: get(2, ''),
-    improvements: Array.isArray(get(3, [])) ? get(3, []) : [],
-    architecture: Array.isArray(get(4, [])) ? get(4, []) : [],
+    improvements: [],
+    architecture: [],
   };
 }
 

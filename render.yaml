@@ -4,6 +4,8 @@ services:
     runtime: node
     region: oregon
     dockerfilePath: ./Dockerfile
+    buildCommand: echo "Building via Dockerfile"
+    startCommand: node src/server.js
     healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV

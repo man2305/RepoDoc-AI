@@ -98,6 +98,12 @@ function answerQuestionFallback(readme, question) {
     return `**README Stats:**\n\n- ${headers.length} sections\n- ${wordCount} lines\n- ${Math.round(codeBlocks)} code blocks\n- ${links} links`;
   }
 
+  if (headers.length > 0) {
+    const wordCount = lines.filter(l => l.trim()).length;
+    const shortList = headers.slice(0, 8).join(', ');
+    return `**README Summary:**\n\n- **${headers.length} sections:** ${shortList}${headers.length > 8 ? ', ...' : ''}\n- ${wordCount} lines total\n\n_Try asking about a specific section, like "What is in the Features section?" or "What tech is used?"_`;
+  }
+
   return null;
 }
 

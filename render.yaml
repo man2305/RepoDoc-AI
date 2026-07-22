@@ -3,9 +3,7 @@ services:
     name: repodoc-backend
     runtime: node
     region: oregon
-    rootDir: backend
-    buildCommand: npm install && python3 -m venv venv && venv/bin/pip install -r python-service/requirements.txt
-    startCommand: node src/server.js
+    dockerfilePath: ./Dockerfile
     healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
@@ -22,6 +20,10 @@ services:
         generateValue: true
       - key: GEMINI_API_KEY
         sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: LLM_PROVIDER
+        value: openrouter
       - key: CORS_ORIGIN
         sync: false
       - key: MAX_UPLOAD_SIZE_MB

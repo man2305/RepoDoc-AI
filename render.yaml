@@ -3,8 +3,8 @@ services:
     name: repodoc-backend
     runtime: node
     region: oregon
-    dockerfilePath: ./Dockerfile
-    buildCommand: echo "Building via Dockerfile"
+    rootDir: backend
+    buildCommand: npm install && python3 -m venv venv && venv/bin/pip install -r python-service/requirements.txt
     startCommand: node src/server.js
     healthCheckPath: /api/health
     envVars:

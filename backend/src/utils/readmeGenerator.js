@@ -270,7 +270,7 @@ function generateImprovements(improvements) {
     return `${i + 1}. ${imp}`;
   });
 
-  return `## Future Improvements\n\n${lines.join('\n')}`;
+  return `## Future Improvements\n\n${lines.join('\n\n')}`;
 }
 
 // ============================================================

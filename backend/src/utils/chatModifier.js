@@ -98,9 +98,7 @@ function answerQuestionFallback(readme, question) {
     return `**README Stats:**\n\n- ${headers.length} sections\n- ${wordCount} lines\n- ${Math.round(codeBlocks)} code blocks\n- ${links} links`;
   }
 
-  const wordCount = lines.filter(l => l.trim()).length;
-  const shortList = headers.slice(0, 8).join(', ');
-  return `**README Summary:**\n\n- **${headers.length} sections:** ${shortList}${headers.length > 8 ? ', ...' : ''}\n- ${wordCount} lines total`;
+  return null;
 }
 
 function applyModificationFallback(readme, instruction) {
@@ -187,12 +185,12 @@ function applyModificationFallback(readme, instruction) {
     return { type: 'answer', content: 'Try being specific, like *"expand the Installation section"* or *"add details to Features"*.' };
   }
 
-  return { type: 'answer', content: '**Available commands:**\n\n**Modify:**\n- Add a badges section\n- Remove the [section] section\n- Put [A] before [B]\n- Replace "old" with "new"\n- Add a section called [name]\n- Make it shorter\n- Expand the [section] section\n\n**Ask:**\n- What sections are there?\n- What tech is used?\n- What is in the Features section?' };
+  return null;
 }
 
 async function callPythonModify(readme, instruction, intent) {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 25000);
+  const timeout = setTimeout(() => controller.abort(), 90000);
 
   try {
     const response = await fetch(`${PYTHON_SERVICE_URL}/api/llm/modify`, {
@@ -222,6 +220,16 @@ async function callPythonModify(readme, instruction, intent) {
 async function modifyReadme(readme, instruction, context = {}) {
   const intent = detectIntent(instruction);
 
+  if (intent === 'question') {
+    const fallback = answerQuestionFallback(readme, instruction);
+    if (fallback) return { type: 'answer', content: fallback };
+  }
+
+  if (intent === 'modification') {
+    const fallback = applyModificationFallback(readme, instruction);
+    if (fallback) return fallback;
+  }
+
   if (llmFailureCount < LLM_BACKOFF_THRESHOLD) {
     try {
       const result = await callPythonModify(readme, instruction, intent);
@@ -234,9 +242,9 @@ async function modifyReadme(readme, instruction, context = {}) {
   }
 
   if (intent === 'question') {
-    return { type: 'answer', content: answerQuestionFallback(readme, instruction) };
+    return { type: 'answer', content: answerQuestionFallback(readme, instruction) || '**Available commands:**\n\n**Ask:**\n- What sections are there?\n- What tech is used?\n- What is in the Features section?' };
   }
-  return applyModificationFallback(readme, instruction);
+  return applyModificationFallback(readme, instruction) || { type: 'answer', content: '**Available commands:**\n\n**Modify:**\n- Add a badges section\n- Remove the [section] section\n- Put [A] before [B]\n- Replace "old" with "new"\n- Add a section called [name]\n- Make it shorter\n- Expand the [section] section' };
 }
 
 module.exports = { modifyReadme };

@@ -25,6 +25,9 @@
   --success-hover: #37b24d;
   --success-light: #ebfbee;
 
+  --diff-added-bg: rgba(64, 192, 87, 0.08);
+  --diff-removed-bg: rgba(250, 82, 82, 0.08);
+
   --error: #fa5252;
   --error-hover: #f03e3e;
   --error-light: #fff5f5;
@@ -74,6 +77,9 @@
   --success: #69db7c;
   --success-hover: #8ce99a;
   --success-light: rgba(105, 219, 124, 0.12);
+
+  --diff-added-bg: rgba(105, 219, 124, 0.1);
+  --diff-removed-bg: rgba(255, 135, 135, 0.1);
 
   --error: #ff8787;
   --error-hover: #ffa8a8;

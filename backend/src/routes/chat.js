@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { modifyReadme } = require('../utils/chatModifier');
 
-const CHAT_TIMEOUT_MS = 30000;
+const CHAT_TIMEOUT_MS = 120000;
 
 router.post('/chat', async (req, res) => {
   let responded = false;

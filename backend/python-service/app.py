@@ -32,10 +32,6 @@ def extract_json_array(text):
     return None
 
 
-# ============================================================
-# CHAT ENDPOINTS
-# ============================================================
-
 @app.route('/api/llm/modify', methods=['POST'])
 def modify_readme():
     data = request.get_json()
@@ -49,11 +45,11 @@ def modify_readme():
     try:
         if intent == 'question':
             messages = chat_question_messages(readme, instruction)
-            result = invoke_with_retry(messages)
+            result = invoke_with_retry(messages, max_tokens=1024)
             return jsonify({'type': 'answer', 'content': result})
         else:
             messages = chat_modify_messages(readme, instruction)
-            result = invoke_with_retry(messages)
+            result = invoke_with_retry(messages, max_tokens=4096)
             return jsonify({'type': 'readme', 'content': result})
     except Exception as e:
         error_msg = str(e)
@@ -61,10 +57,6 @@ def modify_readme():
             return jsonify({'error': 'LLM quota exceeded', 'retryable': True}), 429
         return jsonify({'error': error_msg}), 500
 
-
-# ============================================================
-# SECTION GENERATION ENDPOINTS
-# ============================================================
 
 @app.route('/api/llm/generate', methods=['POST'])
 def generate_section():
@@ -90,7 +82,7 @@ def generate_section():
                 SystemMessage(content=OVERVIEW_SYSTEM),
                 HumanMessage(content=f"Project: {context.get('projectName', 'Unknown')}\n\nTech Stack: {tech_str}\n\nFull project context:\n\n{rich_context}\n\nGenerate the detailed overview now."),
             ]
-            result = invoke_with_retry(messages)
+            result = invoke_with_retry(messages, max_tokens=4096)
             return jsonify({'result': result})
 
         elif section == 'features':
@@ -98,7 +90,7 @@ def generate_section():
                 SystemMessage(content=FEATURES_SYSTEM),
                 HumanMessage(content=f"Project: {context.get('projectName', 'Unknown')}\nTech Stack: {json.dumps(tech_stack)}\n\nFull project context:\n\n{rich_context}\n\nExtract all features as a JSON array of {{title, description}} objects."),
             ]
-            result = invoke_with_retry(messages)
+            result = invoke_with_retry(messages, max_tokens=4096)
             parsed = extract_json_array(result)
             if parsed and isinstance(parsed, list):
                 features = [f for f in parsed if f and f.get('title') and f.get('description')][:25]
@@ -110,7 +102,7 @@ def generate_section():
                 SystemMessage(content=USAGE_SYSTEM),
                 HumanMessage(content=f"Project: {context.get('projectName', 'Unknown')}\nTech Stack: {json.dumps(tech_stack)}\n\nFull project context:\n\n{rich_context}\n\nGenerate comprehensive usage documentation."),
             ]
-            result = invoke_with_retry(messages)
+            result = invoke_with_retry(messages, max_tokens=4096)
             return jsonify({'result': result})
 
         elif section == 'improvements':
@@ -118,7 +110,7 @@ def generate_section():
                 SystemMessage(content=IMPROVEMENTS_SYSTEM),
                 HumanMessage(content=f"Project: {context.get('projectName', 'Unknown')}\nTech Stack: {json.dumps(tech_stack)}\n\nFull project context:\n\n{rich_context}\n\nSuggest improvements."),
             ]
-            result = invoke_with_retry(messages)
+            result = invoke_with_retry(messages, max_tokens=2048)
             parsed = extract_json_array(result)
             if parsed and isinstance(parsed, list):
                 improvements = [f for f in parsed if f and f.get('area') and f.get('description')][:12]
@@ -130,7 +122,7 @@ def generate_section():
                 SystemMessage(content=ARCHITECTURE_SYSTEM),
                 HumanMessage(content=f"Project: {context.get('projectName', 'Unknown')}\nTech Stack: {json.dumps(tech_stack)}\n\nFull project context:\n\n{rich_context}\n\nGenerate the detailed architecture guide."),
             ]
-            result = invoke_with_retry(messages)
+            result = invoke_with_retry(messages, max_tokens=4096)
             parsed = extract_json_array(result)
             if parsed and isinstance(parsed, list):
                 return jsonify({'result': parsed})
@@ -168,7 +160,7 @@ def enrich_routes():
             SystemMessage(content=ENROUTES_SYSTEM),
             HumanMessage(content=f"Project: {context.get('projectName', 'Unknown')}\n\nRoutes:\n{route_list}\n\nSource code context:\n{src_context}\n\nGenerate detailed descriptions for each route."),
         ]
-        result = invoke_with_retry(messages)
+        result = invoke_with_retry(messages, max_tokens=2048)
         parsed = extract_json_array(result)
 
         if parsed and isinstance(parsed, list):
@@ -267,10 +259,6 @@ def build_rich_context(context):
 
     return '\n\n---\n\n'.join(parts)
 
-
-# ============================================================
-# HEALTH CHECK
-# ============================================================
 
 @app.route('/health', methods=['GET'])
 def health():

@@ -1215,3 +1215,143 @@
   opacity: 0.4;
   cursor: not-allowed;
 }
+
+/* ==================== DIFF PREVIEW ==================== */
+.diff-preview {
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--bg-primary);
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  max-height: 65vh;
+  overflow-y: auto;
+}
+
+.diff-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.5rem 0.75rem;
+  background: var(--bg-tertiary);
+  border-bottom: 1px solid var(--border-default);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.diff-title {
+  font-weight: 600;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.diff-stats {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.diff-stat {
+  font-weight: 600;
+  font-size: 0.75rem;
+  font-family: 'SF Mono', 'Fira Code', monospace;
+}
+
+.diff-stat.diff-added {
+  color: var(--success);
+}
+
+.diff-stat.diff-removed {
+  color: var(--error);
+}
+
+.diff-body {
+  padding: 0;
+}
+
+.diff-line {
+  display: flex;
+  align-items: flex-start;
+  border-bottom: 1px solid var(--border-light);
+  min-height: 1.6em;
+}
+
+.diff-line:last-child {
+  border-bottom: none;
+}
+
+.diff-gutter {
+  flex-shrink: 0;
+  width: 1.5rem;
+  text-align: center;
+  font-family: 'SF Mono', 'Fira Code', monospace;
+  font-size: 0.75rem;
+  padding: 0.125rem 0;
+  user-select: none;
+  color: var(--text-tertiary);
+}
+
+.diff-content {
+  flex: 1;
+  padding: 0.125rem 0.5rem 0.125rem 0;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.diff-content p {
+  margin: 0;
+  line-height: inherit;
+}
+
+/* Diff line types - dim highlighting */
+
+.diff-removed {
+  background: rgba(250, 82, 82, 0.08);
+}
+
+.diff-removed .diff-gutter {
+  color: var(--error);
+}
+
+.diff-removed .diff-content {
+  text-decoration: line-through;
+  text-decoration-color: rgba(250, 82, 82, 0.4);
+}
+
+.diff-added {
+  background: rgba(64, 192, 87, 0.08);
+}
+
+.diff-added .diff-gutter {
+  color: var(--success);
+}
+
+.diff-unchanged {
+  background: transparent;
+}
+
+.diff-unchanged .diff-content {
+  color: var(--text-tertiary);
+  opacity: 0.6;
+}
+
+/* Dark mode diff - adjust opacity for better visibility */
+
+[data-theme="dark"] .diff-removed {
+  background: rgba(255, 135, 135, 0.1);
+}
+
+[data-theme="dark"] .diff-removed .diff-content {
+  text-decoration-color: rgba(255, 135, 135, 0.4);
+}
+
+[data-theme="dark"] .diff-added {
+  background: rgba(105, 219, 124, 0.1);
+}
+
+[data-theme="dark"] .diff-unchanged .diff-content {
+  opacity: 0.45;
+}

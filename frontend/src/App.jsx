@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect } from 'react'
 import { useDropzone } from 'react-dropzone'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import DiffPreview from './components/DiffPreview'
 import './App.css'
 
 const ANALYZE_TIMEOUT = 180000
@@ -86,6 +87,7 @@ function App() {
   const [previewMode, setPreviewMode] = useState('rendered')
   const [editedReadme, setEditedReadme] = useState('')
   const [pendingReadme, setPendingReadme] = useState('')
+  const [oldReadmeForDiff, setOldReadmeForDiff] = useState('')
   const [copied, setCopied] = useState(false)
   const [chatOpen, setChatOpen] = useState(false)
   const [chatMessages, setChatMessages] = useState([])
@@ -230,6 +232,7 @@ function App() {
     setPreviewMode('rendered')
     setEditedReadme('')
     setPendingReadme('')
+    setOldReadmeForDiff('')
     setChatOpen(false)
     setChatMessages([])
     setChatInput('')
@@ -274,13 +277,14 @@ function App() {
       if (data.type === 'answer') {
         setChatMessages(prev => [...prev, { role: 'assistant', content: data.readme }])
       } else {
+        setOldReadmeForDiff(currentReadme)
         setPendingReadme(data.readme)
         setChatMessages(prev => [...prev, {
           role: 'assistant',
-          content: 'Here\'s the proposed change. Review the preview, then click Apply to accept or Discard to reject.',
+          content: 'Here\'s the proposed change. Review the diff below, then Apply or Discard.',
           hasPending: true,
         }])
-        setPreviewMode('rendered')
+        setPreviewMode('diff')
       }
     } catch (err) {
       setChatMessages(prev => [...prev, { role: 'assistant', content: `Error: ${err.message}` }])
@@ -292,11 +296,15 @@ function App() {
   const handleApplyPending = () => {
     setEditedReadme(pendingReadme)
     setPendingReadme('')
+    setOldReadmeForDiff('')
+    setPreviewMode('rendered')
     setChatMessages(prev => [...prev, { role: 'user', content: 'Applied' }])
   }
 
   const handleDiscardPending = () => {
     setPendingReadme('')
+    setOldReadmeForDiff('')
+    setPreviewMode('rendered')
     setChatMessages(prev => [...prev, { role: 'user', content: 'Discarded' }])
   }
 
@@ -490,6 +498,14 @@ function App() {
                     >
                       Edit
                     </button>
+                    {pendingReadme && (
+                      <button
+                        className={`preview-toggle-btn ${previewMode === 'diff' ? 'active' : ''}`}
+                        onClick={() => setPreviewMode('diff')}
+                      >
+                        Diff
+                      </button>
+                    )}
                   </div>
                 </div>
                 <div className="result-actions">
@@ -563,6 +579,12 @@ function App() {
                     spellCheck={false}
                   />
                 </div>
+              )}
+              {previewMode === 'diff' && pendingReadme && (
+                <DiffPreview
+                  oldText={oldReadmeForDiff || editedReadme || result?.readme || ''}
+                  newText={pendingReadme}
+                />
               )}
             </div>
 

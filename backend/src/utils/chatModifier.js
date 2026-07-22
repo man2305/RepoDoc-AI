@@ -13,7 +13,7 @@ function detectIntent(instruction) {
 
 async function callPythonModify(readme, instruction, intent) {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 90000);
+  const timeout = setTimeout(() => controller.abort(), 120000);
 
   try {
     const response = await fetch(`${PYTHON_SERVICE_URL}/api/llm/modify`, {

@@ -1,6 +1,6 @@
 from langchain_core.messages import SystemMessage, HumanMessage
 
-MAX_README_CHARS = 8000
+MAX_README_CHARS = 4000
 
 
 def truncate_readme(readme):

@@ -49,7 +49,7 @@ def modify_readme():
             return jsonify({'type': 'answer', 'content': result})
         else:
             messages = chat_modify_messages(readme, instruction)
-            result = invoke_with_retry(messages, max_tokens=4096)
+            result = invoke_with_retry(messages, max_tokens=8192)
             return jsonify({'type': 'readme', 'content': result})
     except Exception as e:
         error_msg = str(e)

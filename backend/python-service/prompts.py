@@ -11,7 +11,15 @@ def truncate_readme(readme):
 
 CHAT_QUESTION_SYSTEM = """Answer questions about the provided README.md. Be concise (2-4 sentences). Use markdown. If info is missing, say so."""
 
-CHAT_MODIFY_SYSTEM = """Modify the README.md per the user's instruction. Return the COMPLETE modified README. Preserve all formatting. Return ONLY the markdown — no explanations."""
+CHAT_MODIFY_SYSTEM = """You are a documentation editor. You will receive a README.md and an instruction.
+
+CRITICAL RULES:
+- You MUST return the COMPLETE README.md with the requested change applied
+- You MUST keep EVERY existing section, paragraph, line, and piece of content that is NOT affected by the instruction
+- DO NOT delete, remove, shorten, or omit ANY section unless the user explicitly asks you to remove it
+- DO NOT summarize or rewrite sections that the user did not ask to change
+- ONLY add/modify what the user asked for — leave everything else EXACTLY as it was
+- Return ONLY the markdown — no explanations"""
 
 
 def chat_question_messages(readme, question):
@@ -24,7 +32,7 @@ def chat_question_messages(readme, question):
 def chat_modify_messages(readme, instruction):
     return [
         SystemMessage(content=CHAT_MODIFY_SYSTEM),
-        HumanMessage(content=f"README:\n{truncate_readme(readme)}\n\nInstruction: {instruction}\n\nReturn the complete modified README:"),
+        HumanMessage(content=f"Current README.md:\n{readme}\n\nUser instruction: {instruction}\n\nReturn the complete modified README with ALL existing sections preserved:"),
     ]
 
 
@@ -44,17 +52,3 @@ ARCHITECTURE_SYSTEM = """Write architecture docs (400-600 words) with ## sub-hea
 
 
 ENROUTES_SYSTEM = """For each API route, write a 10-20 word description. Return JSON: [{"endpoint": "/path", "purpose": "Description"}]. Use action verbs."""
-
-
-def chat_question_messages(readme, question):
-    return [
-        SystemMessage(content=CHAT_QUESTION_SYSTEM),
-        HumanMessage(content=f"README:\n{truncate_readme(readme)}\n\nQuestion: {question}"),
-    ]
-
-
-def chat_modify_messages(readme, instruction):
-    return [
-        SystemMessage(content=CHAT_MODIFY_SYSTEM),
-        HumanMessage(content=f"README:\n{truncate_readme(readme)}\n\nInstruction: {instruction}\n\nReturn the complete modified README:"),
-    ]

@@ -277,14 +277,22 @@ function App() {
       if (data.type === 'answer') {
         setChatMessages(prev => [...prev, { role: 'assistant', content: data.readme }])
       } else {
-        setOldReadmeForDiff(currentReadme)
-        setPendingReadme(data.readme)
-        setChatMessages(prev => [...prev, {
-          role: 'assistant',
-          content: 'Here\'s the proposed change. Review the diff below, then Apply or Discard.',
-          hasPending: true,
-        }])
-        setPreviewMode('diff')
+        const modified = data.readme || ''
+        if (modified.length < 50 || !modified.includes('#')) {
+          setChatMessages(prev => [...prev, {
+            role: 'assistant',
+            content: 'The AI returned an incomplete response. Please try again.',
+          }])
+        } else {
+          setOldReadmeForDiff(currentReadme)
+          setPendingReadme(modified)
+          setChatMessages(prev => [...prev, {
+            role: 'assistant',
+            content: 'Here\'s the proposed change. Review the diff below, then Apply or Discard.',
+            hasPending: true,
+          }])
+          setPreviewMode('diff')
+        }
       }
     } catch (err) {
       setChatMessages(prev => [...prev, { role: 'assistant', content: `Error: ${err.message}` }])

@@ -32,6 +32,19 @@ def extract_json_array(text):
     return None
 
 
+def strip_code_fences(text):
+    text = text.strip()
+    if text.startswith('```markdown'):
+        text = text[len('```markdown'):].strip()
+    elif text.startswith('```md'):
+        text = text[len('```md'):].strip()
+    elif text.startswith('```'):
+        text = text[len('```'):].strip()
+    if text.endswith('```'):
+        text = text[:-3].strip()
+    return text
+
+
 @app.route('/api/llm/modify', methods=['POST'])
 def modify_readme():
     data = request.get_json()
@@ -50,6 +63,7 @@ def modify_readme():
         else:
             messages = chat_modify_messages(readme, instruction)
             result = invoke_with_retry(messages, max_tokens=8192)
+            result = strip_code_fences(result)
             return jsonify({'type': 'readme', 'content': result})
     except Exception as e:
         error_msg = str(e)

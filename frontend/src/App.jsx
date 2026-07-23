@@ -69,13 +69,33 @@ const ChatIcon = () => (
   </svg>
 )
 
+const STORAGE_KEY = 'repodoc-readme'
+const STORAGE_EXPIRY_MS = 20 * 60 * 1000
+
+function loadSavedReadme() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    if (!raw) return null
+    const saved = JSON.parse(raw)
+    if (Date.now() - saved.timestamp > STORAGE_EXPIRY_MS) {
+      localStorage.removeItem(STORAGE_KEY)
+      return null
+    }
+    return saved
+  } catch {
+    localStorage.removeItem(STORAGE_KEY)
+    return null
+  }
+}
+
 function App() {
   const [mode, setMode] = useState('url')
   const [githubUrl, setGithubUrl] = useState('')
   const [zipFile, setZipFile] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
-  const [result, setResult] = useState(null)
+  const saved = loadSavedReadme()
+  const [result, setResult] = useState(saved ? { readme: saved.readme } : null)
   const [template, setTemplate] = useState('professional')
   const [progress, setProgress] = useState('')
   const [theme, setTheme] = useState(() => {
@@ -85,7 +105,7 @@ function App() {
     return 'light'
   })
   const [previewMode, setPreviewMode] = useState('rendered')
-  const [editedReadme, setEditedReadme] = useState('')
+  const [editedReadme, setEditedReadme] = useState(saved ? saved.editedReadme || '' : '')
   const [pendingReadme, setPendingReadme] = useState('')
   const [oldReadmeForDiff, setOldReadmeForDiff] = useState('')
   const [copied, setCopied] = useState(false)
@@ -100,6 +120,16 @@ function App() {
     document.documentElement.setAttribute('data-theme', theme)
     localStorage.setItem('repodoc-theme', theme)
   }, [theme])
+
+  useEffect(() => {
+    if (result?.readme) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        readme: result.readme,
+        editedReadme,
+        timestamp: Date.now(),
+      }))
+    }
+  }, [result, editedReadme])
 
   const toggleTheme = () => {
     setTheme(prev => prev === 'light' ? 'dark' : 'light')
@@ -238,6 +268,7 @@ function App() {
     setChatInput('')
     setLlmWarning('')
     setQuotaExhausted(false)
+    localStorage.removeItem(STORAGE_KEY)
   }
 
   const handleChatSend = async () => {

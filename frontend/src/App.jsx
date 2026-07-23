@@ -70,7 +70,7 @@ const ChatIcon = () => (
 )
 
 const STORAGE_KEY = 'repodoc-readme'
-const STORAGE_EXPIRY_MS = 20 * 60 * 1000
+const STORAGE_EXPIRY_MS = 6 * 60 * 1000
 
 function loadSavedReadme() {
   try {

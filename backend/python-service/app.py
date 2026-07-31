@@ -1,6 +1,4 @@
 import json
-import re
-import sys
 from flask import Flask, request, jsonify, Response
 from flask_cors import CORS
 
@@ -17,20 +15,16 @@ from prompts import (
     ARCHITECTURE_SYSTEM,
     ENROUTES_SYSTEM,
 )
+from schemas import (
+    extract_json_objects,
+    validate_features,
+    validate_improvements,
+    validate_routes,
+)
 from langchain_core.messages import SystemMessage, HumanMessage
 
 app = Flask(__name__)
 CORS(app)
-
-
-def extract_json_array(text):
-    match = re.search(r'\[[\s\S]*\]', text)
-    if match:
-        try:
-            return json.loads(match.group())
-        except json.JSONDecodeError:
-            pass
-    return None
 
 
 def strip_code_fences(text):
@@ -162,9 +156,8 @@ def generate_section():
                 HumanMessage(content=f"Project: {context.get('projectName', 'Unknown')}\nTech Stack: {json.dumps(tech_stack)}\n\nFull project context:\n\n{rich_context}\n\nExtract all features as a JSON array of {{title, description}} objects."),
             ]
             result = invoke_with_retry(messages, max_tokens=4096)
-            parsed = extract_json_array(result)
-            if parsed and isinstance(parsed, list):
-                features = [f for f in parsed if f and f.get('title') and f.get('description')][:25]
+            features = validate_features(result)[:25]
+            if features:
                 return jsonify({'result': features})
             return jsonify({'result': result})
 
@@ -182,9 +175,8 @@ def generate_section():
                 HumanMessage(content=f"Project: {context.get('projectName', 'Unknown')}\nTech Stack: {json.dumps(tech_stack)}\n\nFull project context:\n\n{rich_context}\n\nSuggest improvements."),
             ]
             result = invoke_with_retry(messages, max_tokens=2048)
-            parsed = extract_json_array(result)
-            if parsed and isinstance(parsed, list):
-                improvements = [f for f in parsed if f and f.get('area') and f.get('description')][:12]
+            improvements = validate_improvements(result)[:12]
+            if improvements:
                 return jsonify({'result': improvements})
             return jsonify({'result': result})
 
@@ -194,9 +186,9 @@ def generate_section():
                 HumanMessage(content=f"Project: {context.get('projectName', 'Unknown')}\nTech Stack: {json.dumps(tech_stack)}\n\nFull project context:\n\n{rich_context}\n\nGenerate the detailed architecture guide."),
             ]
             result = invoke_with_retry(messages, max_tokens=4096)
-            parsed = extract_json_array(result)
-            if parsed and isinstance(parsed, list):
-                return jsonify({'result': parsed})
+            parsed = extract_json_objects(result)
+            if parsed and isinstance(parsed[0], list):
+                return jsonify({'result': parsed[0]})
             if '## ' in result:
                 return jsonify({'result': [result]})
             return jsonify({'result': result})
@@ -232,76 +224,15 @@ def enrich_routes():
             HumanMessage(content=f"Project: {context.get('projectName', 'Unknown')}\n\nRoutes:\n{route_list}\n\nSource code context:\n{src_context}\n\nGenerate detailed descriptions for each route."),
         ]
         result = invoke_with_retry(messages, max_tokens=2048)
-        parsed = extract_json_array(result)
-
-        if parsed and isinstance(parsed, list):
-            purpose_map = {}
-            for item in parsed:
-                if item.get('endpoint') and item.get('purpose'):
-                    purpose_map[item['endpoint']] = item['purpose']
-            enriched = []
-            for r in routes:
-                enriched.append({
-                    **r,
-                    'purpose': purpose_map.get(r.get('endpoint', ''), guess_route_purpose(r.get('endpoint', ''))),
-                })
-            return jsonify({'result': enriched})
-
+        parsed = validate_routes(result, routes)
+        if parsed:
+            return jsonify({'result': parsed})
         return jsonify({'result': routes})
     except Exception as e:
         error_msg = str(e)
         if '429' in error_msg or 'quota' in error_msg.lower():
             return jsonify({'error': 'LLM quota exceeded', 'retryable': True}), 429
         return jsonify({'error': error_msg}), 500
-
-
-def guess_route_purpose(endpoint):
-    if not endpoint:
-        return ''
-    lower = endpoint.lower()
-
-    auth_patterns = {
-        r'/login|/signin': 'Authenticate user credentials and return JWT token',
-        r'/register|/signup': 'Register a new user account with email and password',
-        r'/logout': 'Terminate user session and invalidate refresh token',
-        r'/forgot-password': 'Send password reset email to user',
-        r'/reset-password': 'Set new password using reset token from email',
-        r'/verify-email': 'Verify user email address via token',
-        r'/refresh-token': 'Generate new access token from refresh token',
-    }
-    for pattern, desc in auth_patterns.items():
-        if re.search(pattern, lower):
-            return desc
-
-    if 'posts' in lower.split('/'):
-        if re.search(r'/:id/like', lower): return 'Increment like count on a post'
-        if re.search(r'/:id/unlike', lower): return 'Decrement like count on a post'
-        if re.search(r'/:id/comments|/:postid/comments', lower): return 'Get or add comments on a specific post'
-        if re.search(r'/:id', lower): return 'Get, update, or delete a specific post by ID'
-        if re.search(r'/(search|tag|tags)', lower): return 'Search or filter posts by tag or query'
-        if re.search(r'post$', lower): return 'Create a new post or list all published posts'
-
-    if 'users' in lower.split('/'):
-        if re.search(r'/:id', lower): return 'Get, update, or delete a specific user by ID'
-        if re.search(r'user$', lower): return 'List all users or create a new user'
-
-    if 'auth' in lower.split('/'):
-        if re.search(r'/login', lower): return 'Authenticate user credentials and return JWT token'
-        if re.search(r'/register|/signup', lower): return 'Register a new user account'
-        if re.search(r'/logout', lower): return 'Terminate user session'
-
-    if re.search(r'/:id/like', lower): return 'Like or upvote a resource'
-    if re.search(r'/:id/unlike', lower): return 'Unlike or remove upvote from a resource'
-    if re.search(r'/:id/comments', lower): return 'Get or add comments on a resource'
-    if re.search(r'/:id', lower): return 'Get, update, or delete a specific resource by ID'
-
-    if re.search(r'/upload', lower): return 'Upload file with validation'
-    if re.search(r'/search', lower): return 'Search resources by query parameters'
-    if re.search(r'/admin', lower): return 'Admin-only operation requiring elevated privileges'
-    if re.search(r'/health', lower): return 'Health check endpoint for monitoring'
-    if re.search(r'/status', lower): return 'Service status check'
-
-    return ''
 
 
 def build_rich_context(context):

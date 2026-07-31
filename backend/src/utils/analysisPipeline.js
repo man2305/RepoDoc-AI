@@ -489,18 +489,31 @@ function generatePreciseArchitecture(controllers, models, services, techStack, c
 
 async function runAnalysis(projectPath, options = {}) {
   const startTime = Date.now();
+  const onProgress = typeof options.onProgress === 'function'
+    ? options.onProgress
+    : () => {};
+  const progress = (message, percent) => onProgress(message, percent);
 
   // --- Deterministic analysis ---
+  progress('Detecting tech stack...', 10);
   const techStack = detectTechStack(projectPath);
+  progress('Building project context...', 15);
   const context = buildProjectContext(projectPath);
+  progress('Scanning API routes...', 20);
   let apiRoutes = detectApiRoutes(projectPath);
+  progress('Detecting environment variables...', 25);
   const envVariables = detectEnvVariables(projectPath);
+  progress('Mapping folder structure...', 28);
   const folderTree = getFolderTree(projectPath);
 
   // --- Deep code analysis ---
+  progress('Analyzing controllers...', 35);
   const controllers = analyzeControllers(projectPath, context.routeFiles);
+  progress('Analyzing data models...', 40);
   const models = analyzeModels(projectPath, context.modelFiles);
+  progress('Analyzing service modules...', 45);
   const services = analyzeServices(projectPath);
+  progress('Parsing project configuration...', 50);
   const config = analyzeConfig(projectPath, context.configFiles);
 
   const name = context.projectName.replace(/[-_]/g, ' ');
@@ -564,7 +577,9 @@ async function runAnalysis(projectPath, options = {}) {
 
   if (!options.skipLlm) {
     try {
+      progress('Generating README with AI...', 55);
       llmResults = await runAllAnalyses(context, techStack);
+      progress('Polishing content...', 85);
     } catch (error) {
       console.error('LLM analysis failed:', error.message);
     }
@@ -586,6 +601,7 @@ async function runAnalysis(projectPath, options = {}) {
 
   const elapsed = Date.now() - startTime;
   console.log(`Analysis completed in ${elapsed}ms`);
+  progress('Analysis complete', 90);
 
   return {
     projectName: context.projectName,

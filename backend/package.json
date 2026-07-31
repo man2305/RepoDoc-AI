@@ -18,7 +18,8 @@
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^7.6.3",
     "multer": "^1.4.5-lts.1",
-    "simple-git": "^3.21.0"
+    "simple-git": "^3.21.0",
+    "ws": "^8.21.1"
   },
   "devDependencies": {
     "nodemon": "^3.0.1"

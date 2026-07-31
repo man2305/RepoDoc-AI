@@ -103,6 +103,35 @@ function applySectionChanges(readme, targetSection, newSectionText) {
   return readme.slice(0, idx) + clean + '\n\n' + readme.slice(end);
 }
 
+function removeSection(readme, targetSection) {
+  if (!targetSection || !targetSection.heading) return readme;
+  const headingLine = targetSection.heading;
+
+  const idx = readme.indexOf(headingLine);
+  if (idx === -1) return readme;
+
+  const afterHeading = idx + headingLine.length;
+  const nextMatch = readme.slice(afterHeading).search(/^##\s/m);
+  const end = nextMatch === -1 ? readme.length : afterHeading + nextMatch;
+
+  const before = readme.slice(0, idx).replace(/\n+$/, '');
+  const after = readme.slice(end).replace(/^\n+/, '');
+
+  if (before && after) return before + '\n\n' + after;
+  return before || after || '';
+}
+
+const DELETE_VERBS = /\b(delete|remove|drop|erase|get rid of|take out)\b/i;
+// Words that indicate the user is editing content INSIDE a section,
+// not deleting the whole section.
+const CONTENT_EDIT_HINT = /\b(words?|lines?|text|content|paragraphs?|sentences?|headings?|titles?|extras?|duplicates?|repeated|mentions?|parts?|bullets?|images?|screenshots?|colons?|spaces?|chars?|letters?|examples?|number|numbers|punctuation|formatting)\b/i;
+
+function isSectionDeletion(instruction) {
+  if (!DELETE_VERBS.test(instruction)) return false;
+  if (!/\bsection\b/i.test(instruction)) return false;
+  return !CONTENT_EDIT_HINT.test(instruction);
+}
+
 async function callPythonModify(readme, instruction, intent, mode, fileContext) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 120000);
@@ -187,4 +216,6 @@ module.exports = {
   splitSections,
   findTargetSection,
   applySectionChanges,
+  removeSection,
+  isSectionDeletion,
 };

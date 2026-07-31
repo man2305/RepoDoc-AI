@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { detectIntent, findTargetSection, applySectionChanges } = require('../utils/chatModifier');
+const { detectIntent, findTargetSection, applySectionChanges, removeSection, isSectionDeletion } = require('../utils/chatModifier');
 
 const PYTHON_SERVICE_URL = process.env.PYTHON_SERVICE_URL || 'http://127.0.0.1:3002';
 const CHAT_TIMEOUT_MS = 120000;
@@ -30,6 +30,14 @@ router.post('/chat', async (req, res) => {
 
   if (intent === 'modification') {
     targetSection = findTargetSection(readme, message);
+    if (targetSection && isSectionDeletion(message)) {
+      // Deterministic section removal — no LLM round-trip needed
+      const finalReadme = removeSection(readme, targetSection);
+      writeEvent(res, { type: 'readme' });
+      writeEvent(res, { final: finalReadme });
+      writeEvent(res, { done: true });
+      return res.end();
+    }
     if (targetSection) {
       mode = 'section';
       pyReadme = targetSection.content.join('\n');

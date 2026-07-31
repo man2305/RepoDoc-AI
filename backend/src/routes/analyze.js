@@ -114,6 +114,12 @@ router.post('/analyze',
     const { runAnalysis } = require('../utils/analysisPipeline');
     const { generateReadme } = require('../utils/readmeGenerator');
     const { downloadRepo, extractZip, cleanupTempDir } = require('../utils/repoProcessor');
+    const { emitProgress, emitStatus } = require('../utils/progressEvents');
+
+    const jobId = req.body.jobId || req.query.jobId || null;
+    const onProgress = (message, percent) => {
+      if (jobId) emitProgress(jobId, message, percent);
+    };
 
     let projectPath = null;
     let isTempDir = false;
@@ -122,6 +128,7 @@ router.post('/analyze',
       // Determine input source
       if (req.file) {
         // ZIP upload
+        onProgress('Extracting ZIP archive...', 3);
         const extracted = extractZip(req.file.path);
         projectPath = extracted.path;
         isTempDir = true;
@@ -137,6 +144,7 @@ router.post('/analyze',
           });
         }
 
+        onProgress('Cloning repository...', 2);
         const cloned = await downloadRepo(req.body.githubUrl);
         projectPath = cloned.path;
         isTempDir = true;
@@ -153,17 +161,20 @@ router.post('/analyze',
       let llmError = null;
 
       try {
-        analysis = await runAnalysis(projectPath);
+        analysis = await runAnalysis(projectPath, { onProgress });
       } catch (err) {
         if (err.message?.includes('429') || err.message?.includes('quota') || err.message?.includes('Too Many Requests')) {
           llmError = 'Gemini API tokens exhausted. README generated using deterministic analysis.';
-          analysis = await runAnalysis(projectPath, { skipLlm: true });
+          analysis = await runAnalysis(projectPath, { skipLlm: true, onProgress });
         } else {
           throw err;
         }
       }
 
+      onProgress('Assembling README...', 95);
       const readme = generateReadme(analysis, template);
+      onProgress('Done', 100);
+      if (jobId) emitStatus(jobId, 'done', 'Analysis complete');
 
       // Return results
       return res.status(200).json({
@@ -183,6 +194,7 @@ router.post('/analyze',
 
     } catch (error) {
       console.error('Analysis error:', error);
+      if (jobId) emitStatus(jobId, 'error', error.message || 'Analysis failed');
       return res.status(500).json({
         error: 'Analysis failed',
         message: error.message || 'An unexpected error occurred'

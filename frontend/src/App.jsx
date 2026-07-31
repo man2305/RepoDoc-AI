@@ -174,25 +174,27 @@ function App() {
     const controller = new AbortController()
     const timeoutId = setTimeout(() => controller.abort(), ANALYZE_TIMEOUT)
 
+    // Connect WebSocket for real progress updates
+    const jobId = (crypto.randomUUID && crypto.randomUUID()) || `job-${Date.now()}`
+    let ws = null
+    try {
+      const wsUrl = (API_BASE || window.location.origin).replace(/^http/, 'ws') + `/ws?jobId=${jobId}`
+      ws = new WebSocket(wsUrl)
+      ws.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data)
+          if (data.type === 'progress' && data.message) {
+            setProgress(data.message)
+          }
+        } catch {}
+      }
+      ws.onerror = () => { ws = null }
+    } catch {
+      ws = null
+    }
+
     try {
       let response
-      const steps = [
-        'Connecting to server...',
-        'Cloning repository...',
-        'Analyzing code structure...',
-        'Detecting tech stack...',
-        'Scanning API routes...',
-        'Scanning environment variables...',
-        'Generating README...'
-      ]
-      let stepIndex = 1
-      const stepInterval = setInterval(() => {
-        if (stepIndex < steps.length) {
-          setProgress(steps[stepIndex])
-          stepIndex++
-        }
-      }, 15000)
-
       if (mode === 'url') {
         if (!githubUrl.trim()) {
           throw new Error('Please enter a GitHub URL')
@@ -200,7 +202,7 @@ function App() {
         response = await fetch(`${API_BASE}/api/analyze`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ githubUrl: githubUrl.trim(), template }),
+          body: JSON.stringify({ githubUrl: githubUrl.trim(), template, jobId }),
           signal: controller.signal
         })
       } else {
@@ -211,6 +213,7 @@ function App() {
         const formData = new FormData()
         formData.append('repo', zipFile)
         formData.append('template', template)
+        formData.append('jobId', jobId)
         response = await fetch(`${API_BASE}/api/analyze`, {
           method: 'POST',
           body: formData,
@@ -218,7 +221,6 @@ function App() {
         })
       }
 
-      clearInterval(stepInterval)
       clearTimeout(timeoutId)
 
       const data = await response.json()
@@ -246,6 +248,7 @@ function App() {
       }
     } finally {
       clearTimeout(timeoutId)
+      if (ws) ws.close()
       setLoading(false)
       setProgress('')
     }

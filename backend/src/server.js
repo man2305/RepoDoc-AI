@@ -8,11 +8,13 @@ const express = require('express');
 const cors = require('cors');
 const fs = require('fs');
 const path = require('path');
+const http = require('http');
 const { spawn } = require('child_process');
 const healthRoutes = require('./routes/health');
 const analyzeRoutes = require('./routes/analyze');
 const chatRoutes = require('./routes/chat');
 const exportRoutes = require('./routes/export');
+const { handleUpgrade } = require('./utils/progressEvents');
 
 process.on('uncaughtException', (err) => {
   console.error('Uncaught exception:', err.message);
@@ -117,7 +119,10 @@ app.use((err, req, res, next) => {
 });
 
 // Start server
-app.listen(PORT, () => {
+const server = http.createServer(app);
+server.on('upgrade', handleUpgrade);
+
+server.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);
   pythonProc = startPythonService();
 });

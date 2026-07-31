@@ -572,6 +572,18 @@ async function runAnalysis(projectPath, options = {}) {
 
   apiRoutes = apiRoutes.map(r => ({ ...r, purpose: guessRoutePurpose(r.endpoint) }));
 
+  // Condensed file contents for file-level chat
+  const fileContext = {};
+  const allFiles = [
+    ...Object.entries(context.configFiles).map(([p, c]) => ({ p, c })),
+    ...context.routeFiles.map(f => ({ p: f.path, c: f.content })),
+    ...context.modelFiles.map(f => ({ p: f.path, c: f.content })),
+    ...context.sourceFiles.map(f => ({ p: f.path, c: f.content })),
+  ];
+  for (const f of allFiles.slice(0, 15)) {
+    fileContext[f.p] = (f.c || '').substring(0, 1500);
+  }
+
   const elapsed = Date.now() - startTime;
   console.log(`Analysis completed in ${elapsed}ms`);
 
@@ -586,6 +598,7 @@ async function runAnalysis(projectPath, options = {}) {
     apiRoutes,
     envVariables,
     folderTree,
+    fileContext,
     stats: {
       totalFiles: context.totalFiles,
       totalSize: context.totalSize,

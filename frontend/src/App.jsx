@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
 import { useDropzone } from 'react-dropzone'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -115,6 +115,18 @@ function App() {
   const [chatLoading, setChatLoading] = useState(false)
   const [llmWarning, setLlmWarning] = useState('')
   const [quotaExhausted, setQuotaExhausted] = useState(false)
+  const [exportOpen, setExportOpen] = useState(false)
+  const [exportState, setExportState] = useState({ token: '', owner: '', repo: '', branch: '' })
+  const [exportLoading, setExportLoading] = useState(false)
+  const [exportResult, setExportResult] = useState(null)
+  const [exportError, setExportError] = useState('')
+  const chatMessagesRef = useRef(null)
+
+  useEffect(() => {
+    if (chatMessagesRef.current) {
+      chatMessagesRef.current.scrollTop = chatMessagesRef.current.scrollHeight
+    }
+  }, [chatMessages, chatLoading])
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme)
@@ -268,7 +280,60 @@ function App() {
     setChatInput('')
     setLlmWarning('')
     setQuotaExhausted(false)
+    setExportOpen(false)
+    setExportResult(null)
+    setExportError('')
     localStorage.removeItem(STORAGE_KEY)
+  }
+
+  const openExport = () => {
+    setExportResult(null)
+    setExportError('')
+    setExportState({
+      token: '',
+      owner: '',
+      repo: '',
+      branch: '',
+    })
+    setExportOpen(true)
+  }
+
+  const handleExport = async () => {
+    const { token, owner, repo, branch } = exportState
+    if (!token || !owner || !repo) {
+      setExportError('Token, owner, and repo are required.')
+      return
+    }
+    const content = previewMode === 'edit' ? editedReadme : result?.readme
+    if (!content) return
+
+    setExportLoading(true)
+    setExportError('')
+    setExportResult(null)
+
+    try {
+      const response = await fetch(`${API_BASE}/api/export`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          token,
+          owner: owner.trim(),
+          repo: repo.trim(),
+          readme: content,
+          baseBranch: branch.trim(),
+          commitMessage: 'docs: update README via RepoDoc AI',
+        }),
+      })
+      const data = await response.json()
+      if (!response.ok) {
+        throw new Error(data.error || data.message || 'Export failed')
+      }
+      setExportResult(data)
+    } catch (err) {
+      setExportError(err.message)
+    } finally {
+      setExportLoading(false)
+    }
   }
 
   const handleChatSend = async () => {
@@ -283,50 +348,105 @@ function App() {
     setChatInput('')
     setChatLoading(true)
 
+    const streamId = Date.now()
+
+    const updateStreamingMessage = (content) => {
+      setChatMessages(prev => prev.map(m =>
+        m.id === streamId ? { ...m, content } : m
+      ))
+    }
+
     try {
       const response = await fetch(`${API_BASE}/api/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ readme: currentReadme, message: msg }),
+        body: JSON.stringify({
+          readme: currentReadme,
+          message: msg,
+          fileContext: result?.analysis?.fileContext || {},
+        }),
       })
 
-      const data = await response.json()
-
       if (!response.ok) {
+        const data = await response.json().catch(() => ({}))
         throw new Error(data.message || data.error || 'Chat failed')
       }
 
-      const isFallback = data.readme && (
-        data.readme.includes('AI is temporarily unavailable') ||
-        data.readme.includes('For richer answers') ||
-        data.readme.includes('API limits')
-      )
-      if (isFallback) {
-        setQuotaExhausted(true)
+      setChatMessages(prev => [...prev, {
+        id: streamId,
+        role: 'assistant',
+        content: '',
+        streaming: true,
+      }])
+
+      const reader = response.body.getReader()
+      const decoder = new TextDecoder()
+      let buffer = ''
+      let content = ''
+      let responseType = 'answer'
+      let gotFinal = false
+
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        buffer += decoder.decode(value, { stream: true })
+
+        let idx
+        while ((idx = buffer.indexOf('\n\n')) !== -1) {
+          const event = buffer.slice(0, idx)
+          buffer = buffer.slice(idx + 2)
+          const line = event.trim()
+          if (!line.startsWith('data:')) continue
+          const payload = line.slice(5).trim()
+          if (!payload) continue
+
+          if (payload === '[DONE]') continue
+
+          try {
+            const data = JSON.parse(payload)
+
+            if (data.type) {
+              responseType = data.type
+            }
+            if (data.token) {
+              content += data.token
+              updateStreamingMessage(content)
+            }
+            if (data.error) {
+              gotFinal = true
+              updateStreamingMessage(`Error: ${data.error}`)
+              break
+            }
+            if (data.final) {
+              gotFinal = true
+              const modified = data.final || content
+              if (modified.length < 50 || !modified.includes('#')) {
+                updateStreamingMessage('The AI returned an incomplete response. Please try again.')
+              } else {
+                setOldReadmeForDiff(currentReadme)
+                setPendingReadme(modified)
+                updateStreamingMessage('Here\'s the proposed change. Review the diff below, then Apply or Discard.')
+                setChatMessages(prev => prev.map(m =>
+                  m.id === streamId ? { ...m, hasPending: true, streaming: false } : m
+                ))
+                setPreviewMode('diff')
+              }
+            }
+            if (data.done) {
+              gotFinal = true
+            }
+          } catch {}
+        }
+        if (gotFinal) break
       }
 
-      if (data.type === 'answer') {
-        setChatMessages(prev => [...prev, { role: 'assistant', content: data.readme }])
-      } else {
-        const modified = data.readme || ''
-        if (modified.length < 50 || !modified.includes('#')) {
-          setChatMessages(prev => [...prev, {
-            role: 'assistant',
-            content: 'The AI returned an incomplete response. Please try again.',
-          }])
-        } else {
-          setOldReadmeForDiff(currentReadme)
-          setPendingReadme(modified)
-          setChatMessages(prev => [...prev, {
-            role: 'assistant',
-            content: 'Here\'s the proposed change. Review the diff below, then Apply or Discard.',
-            hasPending: true,
-          }])
-          setPreviewMode('diff')
-        }
+      if (!gotFinal && responseType === 'answer' && content.trim()) {
+        updateStreamingMessage(content)
       }
     } catch (err) {
-      setChatMessages(prev => [...prev, { role: 'assistant', content: `Error: ${err.message}` }])
+      setChatMessages(prev => prev.map(m =>
+        m.id === streamId ? { ...m, content: `Error: ${err.message}`, streaming: false } : m
+      ).concat(prev.some(m => m.id === streamId) ? [] : [{ role: 'assistant', content: `Error: ${err.message}` }]))
     } finally {
       setChatLoading(false)
     }
@@ -577,6 +697,16 @@ function App() {
                     <DownloadIcon />
                     Download .md
                   </button>
+                  <button onClick={openExport} className="export-btn" title="Create a pull request with this README on GitHub">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <polyline points="16 3 21 3 21 8" />
+                      <line x1="4" y1="20" x2="20" y2="4" />
+                      <polyline points="21 16 21 21 16 21" />
+                      <line x1="15" y1="15" x2="21" y2="21" />
+                      <line x1="4" y1="4" x2="9" y2="9" />
+                    </svg>
+                    Export to GitHub
+                  </button>
                   <button onClick={handleReset} className="reset-btn">
                     New Analysis
                   </button>
@@ -643,7 +773,7 @@ function App() {
                     <span>AI quota exhausted. Using limited offline mode. Full AI returns tomorrow.</span>
                   </div>
                 )}
-                <div className="chat-messages">
+                <div className="chat-messages" ref={chatMessagesRef}>
                   {chatMessages.length === 0 && (
                     <div className="chat-empty">
                       <p>{quotaExhausted ? 'Offline commands available:' : 'Ask me to modify the README'}</p>
@@ -673,9 +803,10 @@ function App() {
                     </div>
                   )}
                   {chatMessages.map((msg, i) => (
-                    <div key={i} className={`chat-message ${msg.role}`}>
-                      <div className="chat-bubble">
+                    <div key={msg.id || i} className={`chat-message ${msg.role}`}>
+                      <div className={`chat-bubble ${msg.streaming ? 'streaming' : ''}`}>
                         <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
+                        {msg.streaming && <span className="stream-cursor"></span>}
                       </div>
                       {msg.hasPending && pendingReadme && (
                         <div className="pending-actions">
@@ -685,7 +816,7 @@ function App() {
                       )}
                     </div>
                   ))}
-                  {chatLoading && (
+                  {chatLoading && !chatMessages.some(m => m.streaming) && (
                     <div className="chat-message assistant">
                       <div className="chat-bubble typing">
                         <span className="dot"></span>
@@ -716,6 +847,78 @@ function App() {
           </div>
         )}
       </main>
+
+      {exportOpen && (
+        <div className="modal-overlay" onClick={() => !exportLoading && setExportOpen(false)}>
+          <div className="export-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="export-modal-header">
+              <h3>Export to GitHub</h3>
+              <button
+                className="export-modal-close"
+                onClick={() => setExportOpen(false)}
+                disabled={exportLoading}
+              >
+                &times;
+              </button>
+            </div>
+
+            {exportResult ? (
+              <div className="export-success">
+                <p>README committed to branch <code>{exportResult.branch}</code>.</p>
+                {exportResult.prUrl && (
+                  <a href={exportResult.prUrl} target="_blank" rel="noreferrer" className="export-pr-link">
+                    Open Pull Request
+                  </a>
+                )}
+                <button className="export-modal-done" onClick={() => setExportOpen(false)}>
+                  Done
+                </button>
+              </div>
+            ) : (
+              <>
+                <p className="export-hint">
+                  Enter a GitHub token with <code>repo</code> scope to create a pull request with this README.
+                  Create one at <a href="https://github.com/settings/tokens" target="_blank" rel="noreferrer">github.com/settings/tokens</a>.
+                </p>
+                <input
+                  type="password"
+                  className="export-input"
+                  placeholder="GitHub token (PAT)"
+                  value={exportState.token}
+                  onChange={(e) => setExportState(s => ({ ...s, token: e.target.value }))}
+                />
+                <div className="export-row">
+                  <input
+                    type="text"
+                    className="export-input"
+                    placeholder="Owner (user or org)"
+                    value={exportState.owner}
+                    onChange={(e) => setExportState(s => ({ ...s, owner: e.target.value }))}
+                  />
+                  <input
+                    type="text"
+                    className="export-input"
+                    placeholder="Repo name"
+                    value={exportState.repo}
+                    onChange={(e) => setExportState(s => ({ ...s, repo: e.target.value }))}
+                  />
+                </div>
+                <input
+                  type="text"
+                  className="export-input"
+                  placeholder="Base branch (default: repo default)"
+                  value={exportState.branch}
+                  onChange={(e) => setExportState(s => ({ ...s, branch: e.target.value }))}
+                />
+                {exportError && <div className="export-error">{exportError}</div>}
+                <button className="export-submit" onClick={handleExport} disabled={exportLoading}>
+                  {exportLoading ? 'Creating pull request...' : 'Create Pull Request'}
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
 
       <footer className="footer">
         <p>RepoDoc AI &mdash; AI-powered documentation generation</p>

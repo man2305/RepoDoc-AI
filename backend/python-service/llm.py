@@ -16,6 +16,17 @@ def get_gemini_model():
     return _gemini_model
 
 
+def format_messages(messages):
+    formatted = []
+    for msg in messages:
+        if hasattr(msg, 'content'):
+            role = 'system' if msg.__class__.__name__ == 'SystemMessage' else 'user'
+            formatted.append({'role': role, 'content': msg.content})
+        else:
+            formatted.append(msg)
+    return formatted
+
+
 def call_openrouter(messages, max_tokens=4096):
     from openai import OpenAI
     client = OpenAI(
@@ -24,21 +35,36 @@ def call_openrouter(messages, max_tokens=4096):
         timeout=45.0,
     )
 
-    formatted = []
-    for msg in messages:
-        if hasattr(msg, 'content'):
-            role = 'system' if msg.__class__.__name__ == 'SystemMessage' else 'user'
-            formatted.append({'role': role, 'content': msg.content})
-        else:
-            formatted.append(msg)
-
     response = client.chat.completions.create(
         model='meta-llama/llama-4-scout-17b-16e-instruct',
-        messages=formatted,
+        messages=format_messages(messages),
         max_tokens=max_tokens,
         temperature=0.3,
     )
     return response.choices[0].message.content
+
+
+def stream_openrouter(messages, max_tokens=4096):
+    from openai import OpenAI
+    client = OpenAI(
+        base_url='https://openrouter.ai/api/v1',
+        api_key=OPENROUTER_API_KEY,
+        timeout=60.0,
+    )
+
+    stream = client.chat.completions.create(
+        model='meta-llama/llama-4-scout-17b-16e-instruct',
+        messages=format_messages(messages),
+        max_tokens=max_tokens,
+        temperature=0.3,
+        stream=True,
+    )
+    for chunk in stream:
+        if not chunk.choices:
+            continue
+        delta = chunk.choices[0].delta
+        if delta and delta.content:
+            yield delta.content
 
 
 def invoke_with_retry(messages, attempts=1, max_tokens=4096):

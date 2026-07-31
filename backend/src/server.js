@@ -12,6 +12,7 @@ const { spawn } = require('child_process');
 const healthRoutes = require('./routes/health');
 const analyzeRoutes = require('./routes/analyze');
 const chatRoutes = require('./routes/chat');
+const exportRoutes = require('./routes/export');
 
 process.on('uncaughtException', (err) => {
   console.error('Uncaught exception:', err.message);
@@ -87,6 +88,7 @@ app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 app.use('/api', healthRoutes);
 app.use('/api', analyzeRoutes);
 app.use('/api', chatRoutes);
+app.use('/api', exportRoutes);
 
 // Multer error handling
 app.use((err, req, res, next) => {

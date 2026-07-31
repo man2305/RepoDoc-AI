@@ -22,10 +22,15 @@ CRITICAL RULES:
 - Return ONLY the markdown — no explanations"""
 
 
-def chat_question_messages(readme, question):
+def chat_question_messages(readme, question, file_context=None):
+    ctx = ''
+    if file_context:
+        ctx = "\n\nRelevant file contents:\n"
+        for file_path, content in file_context.items():
+            ctx += f"\n--- {file_path} ---\n{content[:1500]}\n"
     return [
         SystemMessage(content=CHAT_QUESTION_SYSTEM),
-        HumanMessage(content=f"README:\n{truncate_readme(readme)}\n\nQuestion: {question}"),
+        HumanMessage(content=f"README:\n{truncate_readme(readme)}\n{ctx}\n\nQuestion: {question}"),
     ]
 
 
@@ -33,6 +38,21 @@ def chat_modify_messages(readme, instruction):
     return [
         SystemMessage(content=CHAT_MODIFY_SYSTEM),
         HumanMessage(content=f"Current README.md:\n{readme}\n\nUser instruction: {instruction}\n\nReturn the complete modified README with ALL existing sections preserved:"),
+    ]
+
+
+def chat_modify_section_messages(section_text, instruction):
+    return [
+        SystemMessage(content="""You are editing ONE section of a README.md.
+
+CRITICAL RULES:
+- You will receive one section of a README and an instruction
+- Return ONLY the modified version of this section
+- Keep the exact section heading (e.g. ## Features)
+- Preserve ALL content in this section that is NOT affected by the instruction
+- ONLY change what the instruction asks
+- Return ONLY the markdown — no explanations, no surrounding text"""),
+        HumanMessage(content=f"Current section:\n{section_text}\n\nUser instruction: {instruction}\n\nReturn the modified section with the heading preserved:"),
     ]
 
 

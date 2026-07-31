@@ -176,7 +176,8 @@ router.post('/analyze',
           features: analysis.features,
           apiRoutes: analysis.apiRoutes,
           envVariables: analysis.envVariables,
-          stats: analysis.stats
+          stats: analysis.stats,
+          fileContext: analysis.fileContext
         }
       });
 

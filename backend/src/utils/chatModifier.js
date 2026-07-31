@@ -11,29 +11,146 @@ function detectIntent(instruction) {
   return 'modification';
 }
 
-async function callPythonModify(readme, instruction, intent) {
+// ============================================================
+// README SECTION PARSING — send only the relevant section to the LLM
+// ============================================================
+
+function splitSections(readme) {
+  const lines = readme.split('\n');
+  const sections = [];
+  let current = { title: 'Header', heading: null, content: [] };
+
+  for (const line of lines) {
+    const m = line.match(/^##\s+(.+)$/);
+    if (m) {
+      if (current.content.length > 0 || current.heading !== null) {
+        sections.push(current);
+      }
+      current = { heading: line, title: m[1].trim().toLowerCase(), content: [line] };
+    } else {
+      current.content.push(line);
+    }
+  }
+  if (current.content.length > 0) {
+    sections.push(current);
+  }
+  return sections;
+}
+
+const STOP_WORDS = new Set([
+  'add', 'remove', 'delete', 'the', 'a', 'an', 'to', 'in', 'for', 'and', 'of',
+  'my', 'section', 'readme', 'this', 'that', 'from', 'with', 'me', 'please',
+  'can', 'you', 'do', 'make', 'it', 'more', 'less', 'but', 'not', 'is', 'are',
+  'should', 'would', 'could', 'will', 'new', 'about', 'into', 'out', 'up', 'down',
+]);
+
+function getInstructionKeywords(instruction) {
+  return instruction
+    .toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, ' ')
+    .split(/\s+/)
+    .filter(w => w.length >= 3 && !STOP_WORDS.has(w));
+}
+
+function scoreSection(section, keywords) {
+  const title = section.title.toLowerCase();
+  const contentStart = section.content.slice(0, 8).join(' ').toLowerCase();
+  let score = 0;
+  for (const word of keywords) {
+    if (title.includes(word)) score += 3;
+    else if (contentStart.includes(word)) score += 1;
+  }
+  return score;
+}
+
+/**
+ * Finds the single README section the instruction most likely targets.
+ * Returns null when no clear target exists (then the full README is used).
+ */
+function findTargetSection(readme, instruction) {
+  const keywords = getInstructionKeywords(instruction);
+  if (keywords.length === 0) return null;
+
+  const sections = splitSections(readme);
+  let best = null;
+  let bestScore = 0;
+
+  for (const section of sections) {
+    if (section.heading === null) continue;
+    const score = scoreSection(section, keywords);
+    if (score > bestScore) {
+      bestScore = score;
+      best = section;
+    }
+  }
+
+  if (best && bestScore >= 3) return best;
+  return null;
+}
+
+function applySectionChanges(readme, targetSection, newSectionText) {
+  if (!targetSection || !targetSection.heading) return readme;
+  const headingLine = targetSection.heading;
+
+  const idx = readme.indexOf(headingLine);
+  if (idx === -1) return readme;
+
+  const afterHeading = idx + headingLine.length;
+  const nextMatch = readme.slice(afterHeading).search(/^##\s/m);
+  const end = nextMatch === -1 ? readme.length : afterHeading + nextMatch;
+
+  const clean = newSectionText.replace(/\n+$/, '').trim();
+  return readme.slice(0, idx) + clean + '\n\n' + readme.slice(end);
+}
+
+async function callPythonModify(readme, instruction, intent, mode, fileContext) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 120000);
 
   try {
-    const response = await fetch(`${PYTHON_SERVICE_URL}/api/llm/modify`, {
+    const response = await fetch(`${PYTHON_SERVICE_URL}/api/llm/chat-stream`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ readme, instruction, intent }),
+      body: JSON.stringify({ readme, instruction, intent, mode, fileContext }),
       signal: controller.signal,
     });
 
     clearTimeout(timeout);
 
-    if (response.status === 429) {
-      throw new Error('LLM quota exceeded');
-    }
     if (!response.ok) {
       const err = await response.json().catch(() => ({}));
       throw new Error(err.error || `Python service error: ${response.status}`);
     }
 
-    return await response.json();
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let content = '';
+    let respType = 'answer';
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+      let idx;
+      while ((idx = buffer.indexOf('\n\n')) !== -1) {
+        const event = buffer.slice(0, idx);
+        buffer = buffer.slice(idx + 2);
+        const line = event.trim();
+        if (!line.startsWith('data:')) continue;
+        const payload = line.slice(5).trim();
+        if (payload === '[DONE]') continue;
+        try {
+          const data = JSON.parse(payload);
+          if (data.type) respType = data.type;
+          if (data.token) content += data.token;
+          if (data.error) throw new Error(data.error);
+        } catch {}
+      }
+    }
+
+    return { type: respType, content };
   } catch (err) {
     clearTimeout(timeout);
     throw err;
@@ -42,17 +159,19 @@ async function callPythonModify(readme, instruction, intent) {
 
 async function modifyReadme(readme, instruction, context = {}) {
   const intent = detectIntent(instruction);
+  const mode = 'full';
+  const fileContext = context.fileContext || {};
 
   try {
-    const result = await callPythonModify(readme, instruction, intent);
-    return result;
+    const result = await callPythonModify(readme, instruction, intent, mode, fileContext);
+    return { type: result.type, content: result.content };
   } catch (err) {
     console.error('Python LLM error:', err.message);
 
     if (err.name === 'AbortError') {
       return { type: 'answer', content: 'Response took too much time. Try again later.' };
     }
-    if (err.message.includes('quota') || err.message.includes('429')) {
+    if (err.message.includes('quota') || err.message.includes('429') || err.message.includes('quota exhausted')) {
       return { type: 'answer', content: 'AI quota exhausted. Try again later.' };
     }
     if (err.cause?.code === 'ECONNREFUSED' || err.message.includes('ECONNREFUSED') || err.message.includes('fetch failed')) {
@@ -62,4 +181,10 @@ async function modifyReadme(readme, instruction, context = {}) {
   }
 }
 
-module.exports = { modifyReadme };
+module.exports = {
+  modifyReadme,
+  detectIntent,
+  splitSections,
+  findTargetSection,
+  applySectionChanges,
+};

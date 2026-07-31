@@ -1,14 +1,15 @@
 import json
 import re
 import sys
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, Response
 from flask_cors import CORS
 
-from config import PYTHON_PORT, GEMINI_API_KEY
-from llm import invoke_with_retry
+from config import PYTHON_PORT, GEMINI_API_KEY, OPENROUTER_API_KEY, LLM_PROVIDER
+from llm import invoke_with_retry, stream_openrouter
 from prompts import (
     chat_question_messages,
     chat_modify_messages,
+    chat_modify_section_messages,
     OVERVIEW_SYSTEM,
     FEATURES_SYSTEM,
     USAGE_SYSTEM,
@@ -70,6 +71,62 @@ def modify_readme():
         if '429' in error_msg or 'quota' in error_msg.lower():
             return jsonify({'error': 'LLM quota exceeded', 'retryable': True}), 429
         return jsonify({'error': error_msg}), 500
+
+
+@app.route('/api/llm/chat-stream', methods=['POST'])
+def chat_stream():
+    data = request.get_json()
+    readme = data.get('readme', '')
+    instruction = data.get('instruction', '')
+    intent = data.get('intent', 'question')
+    mode = data.get('mode', 'full')
+    file_context = data.get('fileContext', {})
+
+    if not readme or not instruction:
+        return jsonify({'error': 'readme and instruction are required'}), 400
+
+    def generate():
+        try:
+            if intent == 'question':
+                messages = chat_question_messages(readme, instruction, file_context)
+                max_tokens = 1024
+                resp_type = 'answer'
+            elif mode == 'section':
+                messages = chat_modify_section_messages(readme, instruction)
+                max_tokens = 4096
+                resp_type = 'readme'
+            else:
+                messages = chat_modify_messages(readme, instruction)
+                max_tokens = 8192
+                resp_type = 'readme'
+
+            yield f"data: {json.dumps({'type': resp_type})}\n\n"
+
+            if LLM_PROVIDER.lower() == 'openrouter' and OPENROUTER_API_KEY:
+                for token in stream_openrouter(messages, max_tokens=max_tokens):
+                    yield f"data: {json.dumps({'token': token})}\n\n"
+            else:
+                result = invoke_with_retry(messages, max_tokens=max_tokens)
+                yield f"data: {json.dumps({'token': result})}\n\n"
+
+            yield "data: [DONE]\n\n"
+        except Exception as e:
+            error_msg = str(e)
+            print(f"[stream error] {error_msg}")
+            if '429' in error_msg or 'quota' in error_msg.lower():
+                yield f"data: {json.dumps({'error': 'AI quota exhausted. Try again later.'})}\n\n"
+            else:
+                yield f"data: {json.dumps({'error': error_msg})}\n\n"
+
+    return Response(
+        generate(),
+        mimetype='text/event-stream',
+        headers={
+            'Cache-Control': 'no-cache',
+            'X-Accel-Buffering': 'no',
+            'Connection': 'keep-alive',
+        },
+    )
 
 
 @app.route('/api/llm/generate', methods=['POST'])

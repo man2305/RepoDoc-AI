@@ -10,7 +10,7 @@ const writeEvent = (res, payload) => {
 };
 
 router.post('/chat', async (req, res) => {
-  const { readme, message, fileContext } = req.body;
+  const { readme, message, fileContext, provider, apiKey } = req.body;
 
   if (!readme || !message) {
     return res.status(400).json({ error: 'readme and message are required' });
@@ -64,6 +64,8 @@ router.post('/chat', async (req, res) => {
         intent,
         mode,
         fileContext: fileContext || {},
+        provider: provider || undefined,
+        apiKey: apiKey || undefined,
       }),
     });
 

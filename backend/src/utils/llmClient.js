@@ -40,7 +40,7 @@ function buildRichContext(context) {
 /**
  * Call Python service for a section generation
  */
-async function callPythonGenerate(section, context, techStack) {
+async function callPythonGenerate(section, context, techStack, llmConfig = {}) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 60000);
 
@@ -48,7 +48,7 @@ async function callPythonGenerate(section, context, techStack) {
     const response = await fetch(`${PYTHON_SERVICE_URL}/api/llm/generate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ section, context, techStack }),
+      body: JSON.stringify({ section, context, techStack, ...llmConfig }),
       signal: controller.signal,
     });
 
@@ -73,7 +73,7 @@ async function callPythonGenerate(section, context, techStack) {
 /**
  * Call Python service for route enrichment
  */
-async function callPythonEnrichRoutes(routes, context) {
+async function callPythonEnrichRoutes(routes, context, llmConfig = {}) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 30000);
 
@@ -81,7 +81,7 @@ async function callPythonEnrichRoutes(routes, context) {
     const response = await fetch(`${PYTHON_SERVICE_URL}/api/llm/enrich-routes`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ routes, context }),
+      body: JSON.stringify({ routes, context, ...llmConfig }),
       signal: controller.signal,
     });
 
@@ -107,30 +107,30 @@ async function callPythonEnrichRoutes(routes, context) {
 // SECTION GENERATORS — call Python service
 // ============================================================
 
-async function generateOverview(context, techStack) {
-  return callPythonGenerate('overview', context, techStack);
+async function generateOverview(context, techStack, llmConfig) {
+  return callPythonGenerate('overview', context, techStack, llmConfig);
 }
 
-async function generateFeatures(context, techStack) {
-  return callPythonGenerate('features', context, techStack);
+async function generateFeatures(context, techStack, llmConfig) {
+  return callPythonGenerate('features', context, techStack, llmConfig);
 }
 
-async function generateUsage(context, techStack) {
-  return callPythonGenerate('usage', context, techStack);
+async function generateUsage(context, techStack, llmConfig) {
+  return callPythonGenerate('usage', context, techStack, llmConfig);
 }
 
-async function generateImprovements(context, techStack) {
-  return callPythonGenerate('improvements', context, techStack);
+async function generateImprovements(context, techStack, llmConfig) {
+  return callPythonGenerate('improvements', context, techStack, llmConfig);
 }
 
-async function generateArchitecture(context, techStack) {
-  return callPythonGenerate('architecture', context, techStack);
+async function generateArchitecture(context, techStack, llmConfig) {
+  return callPythonGenerate('architecture', context, techStack, llmConfig);
 }
 
-async function enrichRoutes(routes, context) {
+async function enrichRoutes(routes, context, llmConfig) {
   if (routes.length === 0) return routes;
   try {
-    return await callPythonEnrichRoutes(routes, context);
+    return await callPythonEnrichRoutes(routes, context, llmConfig);
   } catch (err) {
     console.error('Enrich routes failed, using fallback:', err.message);
     return routes.map(r => ({
@@ -206,11 +206,11 @@ function guessRoutePurpose(endpoint) {
 /**
  * Run all LLM analyses in parallel
  */
-async function runAllAnalyses(context, techStack) {
+async function runAllAnalyses(context, techStack, llmConfig = {}) {
   const results = await Promise.allSettled([
-    generateOverview(context, techStack),
-    generateFeatures(context, techStack),
-    generateUsage(context, techStack),
+    generateOverview(context, techStack, llmConfig),
+    generateFeatures(context, techStack, llmConfig),
+    generateUsage(context, techStack, llmConfig),
   ]);
 
   const get = (idx, fallback) =>

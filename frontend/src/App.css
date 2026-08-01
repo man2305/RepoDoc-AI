@@ -74,6 +74,36 @@
   border-color: var(--border-focus);
 }
 
+.key-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-default);
+  background: var(--bg-primary);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all var(--transition);
+}
+
+.key-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  border-color: var(--border-focus);
+}
+
+.key-btn.has-key {
+  border-color: var(--success);
+  color: var(--success);
+}
+
+.key-btn.has-key:hover {
+  background: var(--success-light);
+  color: var(--success);
+}
+
 /* ==================== HERO ==================== */
 .hero {
   padding: 2rem 2rem 0;
@@ -1117,9 +1147,29 @@
   color: var(--text-primary);
 }
 
+.quota-key-link {
+  display: inline-block;
+  margin-left: auto;
+  padding: 0.35rem 0.75rem;
+  background: var(--accent);
+  color: var(--text-inverse);
+  border: none;
+  border-radius: var(--radius-sm);
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.quota-key-link:hover {
+  filter: brightness(1.1);
+}
+
 .chat-quota-warning {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 0.5rem;
   padding: 0.625rem 1rem;
   background: rgba(245, 158, 11, 0.08);

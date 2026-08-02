@@ -27,12 +27,6 @@ app = Flask(__name__)
 CORS(app)
 
 
-def get_llm_config(data):
-    provider = (data.get('provider') or LLM_PROVIDER).lower()
-    api_key = data.get('apiKey') or ''
-    return provider, api_key
-
-
 def strip_code_fences(text):
     text = text.strip()
     if text.startswith('```markdown'):
@@ -52,7 +46,6 @@ def modify_readme():
     readme = data.get('readme', '')
     instruction = data.get('instruction', '')
     intent = data.get('intent', 'modification')
-    provider, api_key = get_llm_config(data)
 
     if not readme or not instruction:
         return jsonify({'error': 'readme and instruction are required'}), 400
@@ -60,11 +53,11 @@ def modify_readme():
     try:
         if intent == 'question':
             messages = chat_question_messages(readme, instruction)
-            result = invoke_with_retry(messages, max_tokens=1024, provider=provider, api_key=api_key)
+            result = invoke_with_retry(messages, max_tokens=1024)
             return jsonify({'type': 'answer', 'content': result})
         else:
             messages = chat_modify_messages(readme, instruction)
-            result = invoke_with_retry(messages, max_tokens=8192, provider=provider, api_key=api_key)
+            result = invoke_with_retry(messages, max_tokens=8192)
             result = strip_code_fences(result)
             return jsonify({'type': 'readme', 'content': result})
     except Exception as e:
@@ -82,7 +75,6 @@ def chat_stream():
     intent = data.get('intent', 'question')
     mode = data.get('mode', 'full')
     file_context = data.get('fileContext', {})
-    provider, api_key = get_llm_config(data)
 
     if not readme or not instruction:
         return jsonify({'error': 'readme and instruction are required'}), 400
@@ -104,11 +96,11 @@ def chat_stream():
 
             yield f"data: {json.dumps({'type': resp_type})}\n\n"
 
-            if provider == 'openrouter':
-                for token in stream_openrouter(messages, max_tokens=max_tokens, api_key=api_key):
+            if LLM_PROVIDER.lower() == 'openrouter' and OPENROUTER_API_KEY:
+                for token in stream_openrouter(messages, max_tokens=max_tokens):
                     yield f"data: {json.dumps({'token': token})}\n\n"
             else:
-                result = invoke_with_retry(messages, max_tokens=max_tokens, provider=provider, api_key=api_key)
+                result = invoke_with_retry(messages, max_tokens=max_tokens)
                 yield f"data: {json.dumps({'token': result})}\n\n"
 
             yield "data: [DONE]\n\n"
@@ -137,7 +129,6 @@ def generate_section():
     section = data.get('section', '')
     context = data.get('context', {})
     tech_stack = data.get('techStack', {})
-    provider, api_key = get_llm_config(data)
 
     if not section:
         return jsonify({'error': 'section is required'}), 400
@@ -156,7 +147,7 @@ def generate_section():
                 SystemMessage(content=OVERVIEW_SYSTEM),
                 HumanMessage(content=f"Project: {context.get('projectName', 'Unknown')}\n\nTech Stack: {tech_str}\n\nFull project context:\n\n{rich_context}\n\nGenerate the detailed overview now."),
             ]
-            result = invoke_with_retry(messages, max_tokens=4096, provider=provider, api_key=api_key)
+            result = invoke_with_retry(messages, max_tokens=4096)
             return jsonify({'result': result})
 
         elif section == 'features':
@@ -164,7 +155,7 @@ def generate_section():
                 SystemMessage(content=FEATURES_SYSTEM),
                 HumanMessage(content=f"Project: {context.get('projectName', 'Unknown')}\nTech Stack: {json.dumps(tech_stack)}\n\nFull project context:\n\n{rich_context}\n\nExtract all features as a JSON array of {{title, description}} objects."),
             ]
-            result = invoke_with_retry(messages, max_tokens=4096, provider=provider, api_key=api_key)
+            result = invoke_with_retry(messages, max_tokens=4096)
             features = validate_features(result)[:25]
             if features:
                 return jsonify({'result': features})
@@ -175,7 +166,7 @@ def generate_section():
                 SystemMessage(content=USAGE_SYSTEM),
                 HumanMessage(content=f"Project: {context.get('projectName', 'Unknown')}\nTech Stack: {json.dumps(tech_stack)}\n\nFull project context:\n\n{rich_context}\n\nGenerate comprehensive usage documentation."),
             ]
-            result = invoke_with_retry(messages, max_tokens=4096, provider=provider, api_key=api_key)
+            result = invoke_with_retry(messages, max_tokens=4096)
             return jsonify({'result': result})
 
         elif section == 'improvements':
@@ -183,7 +174,7 @@ def generate_section():
                 SystemMessage(content=IMPROVEMENTS_SYSTEM),
                 HumanMessage(content=f"Project: {context.get('projectName', 'Unknown')}\nTech Stack: {json.dumps(tech_stack)}\n\nFull project context:\n\n{rich_context}\n\nSuggest improvements."),
             ]
-            result = invoke_with_retry(messages, max_tokens=2048, provider=provider, api_key=api_key)
+            result = invoke_with_retry(messages, max_tokens=2048)
             improvements = validate_improvements(result)[:12]
             if improvements:
                 return jsonify({'result': improvements})
@@ -194,7 +185,7 @@ def generate_section():
                 SystemMessage(content=ARCHITECTURE_SYSTEM),
                 HumanMessage(content=f"Project: {context.get('projectName', 'Unknown')}\nTech Stack: {json.dumps(tech_stack)}\n\nFull project context:\n\n{rich_context}\n\nGenerate the detailed architecture guide."),
             ]
-            result = invoke_with_retry(messages, max_tokens=4096, provider=provider, api_key=api_key)
+            result = invoke_with_retry(messages, max_tokens=4096)
             parsed = extract_json_objects(result)
             if parsed and isinstance(parsed[0], list):
                 return jsonify({'result': parsed[0]})
@@ -217,7 +208,6 @@ def enrich_routes():
     data = request.get_json()
     routes = data.get('routes', [])
     context = data.get('context', {})
-    provider, api_key = get_llm_config(data)
 
     if not routes:
         return jsonify({'result': []})
@@ -233,7 +223,7 @@ def enrich_routes():
             SystemMessage(content=ENROUTES_SYSTEM),
             HumanMessage(content=f"Project: {context.get('projectName', 'Unknown')}\n\nRoutes:\n{route_list}\n\nSource code context:\n{src_context}\n\nGenerate detailed descriptions for each route."),
         ]
-        result = invoke_with_retry(messages, max_tokens=2048, provider=provider, api_key=api_key)
+        result = invoke_with_retry(messages, max_tokens=2048)
         parsed = validate_routes(result, routes)
         if parsed:
             return jsonify({'result': parsed})
@@ -274,11 +264,7 @@ def build_rich_context(context):
 
 @app.route('/health', methods=['GET'])
 def health():
-    return jsonify({
-        'status': 'ok',
-        'llm_configured': bool(GEMINI_API_KEY or OPENROUTER_API_KEY),
-        'provider': LLM_PROVIDER,
-    })
+    return jsonify({'status': 'ok', 'llm_configured': bool(GEMINI_API_KEY)})
 
 
 if __name__ == '__main__':

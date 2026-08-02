@@ -1,28 +1,15 @@
 from config import GEMINI_API_KEY, OPENROUTER_API_KEY, LLM_PROVIDER
 
 _gemini_model = None
-OPENROUTER_MODEL = 'meta-llama/llama-4-scout-17b-16e-instruct'
-GEMINI_MODEL = 'gemini-2.0-flash'
 
 
-def get_gemini_model(api_key=None):
+def get_gemini_model():
     global _gemini_model
-    key = api_key or GEMINI_API_KEY
-    if not key:
-        raise ValueError('No Google Gemini API key provided. Set GEMINI_API_KEY or use your own key.')
-    if api_key is not None:
-        from langchain_google_genai import ChatGoogleGenerativeAI
-        return ChatGoogleGenerativeAI(
-            model=GEMINI_MODEL,
-            google_api_key=key,
-            max_output_tokens=4096,
-            temperature=0.3,
-        )
     if _gemini_model is None:
         from langchain_google_genai import ChatGoogleGenerativeAI
         _gemini_model = ChatGoogleGenerativeAI(
-            model=GEMINI_MODEL,
-            google_api_key=key,
+            model='gemini-2.0-flash',
+            google_api_key=GEMINI_API_KEY,
             max_output_tokens=4096,
             temperature=0.3,
         )
@@ -40,19 +27,16 @@ def format_messages(messages):
     return formatted
 
 
-def call_openrouter(messages, max_tokens=4096, api_key=None):
-    key = api_key or OPENROUTER_API_KEY
-    if not key:
-        raise ValueError('No OpenRouter API key provided. Set OPENROUTER_API_KEY or use your own key.')
+def call_openrouter(messages, max_tokens=4096):
     from openai import OpenAI
     client = OpenAI(
         base_url='https://openrouter.ai/api/v1',
-        api_key=key,
+        api_key=OPENROUTER_API_KEY,
         timeout=45.0,
     )
 
     response = client.chat.completions.create(
-        model=OPENROUTER_MODEL,
+        model='meta-llama/llama-4-scout-17b-16e-instruct',
         messages=format_messages(messages),
         max_tokens=max_tokens,
         temperature=0.3,
@@ -60,19 +44,16 @@ def call_openrouter(messages, max_tokens=4096, api_key=None):
     return response.choices[0].message.content
 
 
-def stream_openrouter(messages, max_tokens=4096, api_key=None):
-    key = api_key or OPENROUTER_API_KEY
-    if not key:
-        raise ValueError('No OpenRouter API key provided. Set OPENROUTER_API_KEY or use your own key.')
+def stream_openrouter(messages, max_tokens=4096):
     from openai import OpenAI
     client = OpenAI(
         base_url='https://openrouter.ai/api/v1',
-        api_key=key,
+        api_key=OPENROUTER_API_KEY,
         timeout=60.0,
     )
 
     stream = client.chat.completions.create(
-        model=OPENROUTER_MODEL,
+        model='meta-llama/llama-4-scout-17b-16e-instruct',
         messages=format_messages(messages),
         max_tokens=max_tokens,
         temperature=0.3,
@@ -86,14 +67,14 @@ def stream_openrouter(messages, max_tokens=4096, api_key=None):
             yield delta.content
 
 
-def invoke_with_retry(messages, attempts=1, max_tokens=4096, provider=None, api_key=None):
-    provider = (provider or LLM_PROVIDER).lower()
+def invoke_with_retry(messages, attempts=1, max_tokens=4096):
+    provider = LLM_PROVIDER.lower()
 
-    if provider == 'openrouter':
+    if provider == 'openrouter' and OPENROUTER_API_KEY:
         last_error = None
         for i in range(attempts + 1):
             try:
-                return call_openrouter(messages, max_tokens=max_tokens, api_key=api_key)
+                return call_openrouter(messages, max_tokens=max_tokens)
             except Exception as e:
                 last_error = e
                 if '429' in str(e) or 'quota' in str(e).lower():
@@ -103,7 +84,7 @@ def invoke_with_retry(messages, attempts=1, max_tokens=4096, provider=None, api_
                     time.sleep(1)
         raise last_error
 
-    model = get_gemini_model(api_key=api_key)
+    model = get_gemini_model()
     chain = model | (lambda x: x.content)
     last_error = None
 

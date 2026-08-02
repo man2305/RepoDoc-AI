@@ -492,7 +492,6 @@ async function runAnalysis(projectPath, options = {}) {
   const onProgress = typeof options.onProgress === 'function'
     ? options.onProgress
     : () => {};
-  const llmConfig = options.llmConfig || {};
   const progress = (message, percent) => onProgress(message, percent);
 
   // --- Deterministic analysis ---
@@ -579,7 +578,7 @@ async function runAnalysis(projectPath, options = {}) {
   if (!options.skipLlm) {
     try {
       progress('Generating README with AI...', 55);
-      llmResults = await runAllAnalyses(context, techStack, llmConfig);
+      llmResults = await runAllAnalyses(context, techStack);
       progress('Polishing content...', 85);
     } catch (error) {
       console.error('LLM analysis failed:', error.message);

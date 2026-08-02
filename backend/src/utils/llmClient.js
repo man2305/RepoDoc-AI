@@ -40,7 +40,7 @@ function buildRichContext(context) {
 /**
  * Call Python service for a section generation
  */
-async function callPythonGenerate(section, context, techStack, llmConfig = {}) {
+async function callPythonGenerate(section, context, techStack) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 60000);
 
@@ -48,7 +48,7 @@ async function callPythonGenerate(section, context, techStack, llmConfig = {}) {
     const response = await fetch(`${PYTHON_SERVICE_URL}/api/llm/generate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ section, context, techStack, ...llmConfig }),
+      body: JSON.stringify({ section, context, techStack }),
       signal: controller.signal,
     });
 
@@ -73,7 +73,7 @@ async function callPythonGenerate(section, context, techStack, llmConfig = {}) {
 /**
  * Call Python service for route enrichment
  */
-async function callPythonEnrichRoutes(routes, context, llmConfig = {}) {
+async function callPythonEnrichRoutes(routes, context) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 30000);
 
@@ -81,7 +81,7 @@ async function callPythonEnrichRoutes(routes, context, llmConfig = {}) {
     const response = await fetch(`${PYTHON_SERVICE_URL}/api/llm/enrich-routes`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ routes, context, ...llmConfig }),
+      body: JSON.stringify({ routes, context }),
       signal: controller.signal,
     });
 
@@ -107,30 +107,30 @@ async function callPythonEnrichRoutes(routes, context, llmConfig = {}) {
 // SECTION GENERATORS — call Python service
 // ============================================================
 
-async function generateOverview(context, techStack, llmConfig) {
-  return callPythonGenerate('overview', context, techStack, llmConfig);
+async function generateOverview(context, techStack) {
+  return callPythonGenerate('overview', context, techStack);
 }
 
-async function generateFeatures(context, techStack, llmConfig) {
-  return callPythonGenerate('features', context, techStack, llmConfig);
+async function generateFeatures(context, techStack) {
+  return callPythonGenerate('features', context, techStack);
 }
 
-async function generateUsage(context, techStack, llmConfig) {
-  return callPythonGenerate('usage', context, techStack, llmConfig);
+async function generateUsage(context, techStack) {
+  return callPythonGenerate('usage', context, techStack);
 }
 
-async function generateImprovements(context, techStack, llmConfig) {
-  return callPythonGenerate('improvements', context, techStack, llmConfig);
+async function generateImprovements(context, techStack) {
+  return callPythonGenerate('improvements', context, techStack);
 }
 
-async function generateArchitecture(context, techStack, llmConfig) {
-  return callPythonGenerate('architecture', context, techStack, llmConfig);
+async function generateArchitecture(context, techStack) {
+  return callPythonGenerate('architecture', context, techStack);
 }
 
-async function enrichRoutes(routes, context, llmConfig) {
+async function enrichRoutes(routes, context) {
   if (routes.length === 0) return routes;
   try {
-    return await callPythonEnrichRoutes(routes, context, llmConfig);
+    return await callPythonEnrichRoutes(routes, context);
   } catch (err) {
     console.error('Enrich routes failed, using fallback:', err.message);
     return routes.map(r => ({
@@ -206,11 +206,11 @@ function guessRoutePurpose(endpoint) {
 /**
  * Run all LLM analyses in parallel
  */
-async function runAllAnalyses(context, techStack, llmConfig = {}) {
+async function runAllAnalyses(context, techStack) {
   const results = await Promise.allSettled([
-    generateOverview(context, techStack, llmConfig),
-    generateFeatures(context, techStack, llmConfig),
-    generateUsage(context, techStack, llmConfig),
+    generateOverview(context, techStack),
+    generateFeatures(context, techStack),
+    generateUsage(context, techStack),
   ]);
 
   const get = (idx, fallback) =>

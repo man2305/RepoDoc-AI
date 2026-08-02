@@ -120,9 +120,6 @@ router.post('/analyze',
     const onProgress = (message, percent) => {
       if (jobId) emitProgress(jobId, message, percent);
     };
-    const llmConfig = {};
-    if (req.body.provider) llmConfig.provider = req.body.provider;
-    if (req.body.apiKey) llmConfig.apiKey = req.body.apiKey;
 
     let projectPath = null;
     let isTempDir = false;
@@ -164,10 +161,10 @@ router.post('/analyze',
       let llmError = null;
 
       try {
-        analysis = await runAnalysis(projectPath, { onProgress, llmConfig });
+        analysis = await runAnalysis(projectPath, { onProgress });
       } catch (err) {
         if (err.message?.includes('429') || err.message?.includes('quota') || err.message?.includes('Too Many Requests')) {
-          llmError = 'AI quota exhausted. README generated using deterministic analysis.';
+          llmError = 'Gemini API tokens exhausted. README generated using deterministic analysis.';
           analysis = await runAnalysis(projectPath, { skipLlm: true, onProgress });
         } else {
           throw err;

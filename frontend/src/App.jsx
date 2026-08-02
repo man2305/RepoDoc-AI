@@ -38,12 +38,6 @@ const MoonIcon = () => (
   </svg>
 )
 
-const KeyIcon = () => (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4" />
-  </svg>
-)
-
 const UploadIcon = () => (
   <svg className="dropzone-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -126,15 +120,6 @@ function App() {
   const [exportLoading, setExportLoading] = useState(false)
   const [exportResult, setExportResult] = useState(null)
   const [exportError, setExportError] = useState('')
-  const [aiOpen, setAiOpen] = useState(false)
-  const [aiProvider, setAiProvider] = useState(() => {
-    if (typeof window !== 'undefined') return localStorage.getItem('repodoc-ai-provider') || 'openrouter'
-    return 'openrouter'
-  })
-  const [aiApiKey, setAiApiKey] = useState(() => {
-    if (typeof window !== 'undefined') return localStorage.getItem('repodoc-ai-api-key') || ''
-    return ''
-  })
   const chatMessagesRef = useRef(null)
 
   useEffect(() => {
@@ -147,17 +132,6 @@ function App() {
     document.documentElement.setAttribute('data-theme', theme)
     localStorage.setItem('repodoc-theme', theme)
   }, [theme])
-
-  useEffect(() => {
-    localStorage.setItem('repodoc-ai-provider', aiProvider)
-    localStorage.setItem('repodoc-ai-api-key', aiApiKey)
-  }, [aiProvider, aiApiKey])
-
-  const llmConfig = () => {
-    const key = aiApiKey.trim()
-    if (!key) return {}
-    return { provider: aiProvider, apiKey: key }
-  }
 
   useEffect(() => {
     if (result?.readme) {
@@ -228,7 +202,7 @@ function App() {
         response = await fetch(`${API_BASE}/api/analyze`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ githubUrl: githubUrl.trim(), template, jobId, ...llmConfig() }),
+          body: JSON.stringify({ githubUrl: githubUrl.trim(), template, jobId }),
           signal: controller.signal
         })
       } else {
@@ -240,10 +214,6 @@ function App() {
         formData.append('repo', zipFile)
         formData.append('template', template)
         formData.append('jobId', jobId)
-        if (aiApiKey.trim()) {
-          formData.append('provider', aiProvider)
-          formData.append('apiKey', aiApiKey.trim())
-        }
         response = await fetch(`${API_BASE}/api/analyze`, {
           method: 'POST',
           body: formData,
@@ -397,7 +367,6 @@ function App() {
           readme: currentReadme,
           message: msg,
           fileContext: result?.analysis?.fileContext || {},
-          ...llmConfig(),
         }),
       })
 
@@ -536,14 +505,6 @@ function App() {
             <span className="navbar-title">RepoDoc AI</span>
           </a>
           <div className="navbar-actions">
-            <button
-              className={`key-btn ${aiApiKey.trim() ? 'has-key' : ''}`}
-              onClick={() => setAiOpen(true)}
-              aria-label="AI API key"
-              title={aiApiKey.trim() ? 'Change AI API key' : 'Set your own AI API key (optional)'}
-            >
-              <KeyIcon />
-            </button>
             <button
               className="theme-toggle"
               onClick={toggleTheme}
@@ -813,7 +774,6 @@ function App() {
                       <line x1="12" y1="17" x2="12.01" y2="17" />
                     </svg>
                     <span>AI quota exhausted. Using limited offline mode. Full AI returns tomorrow.</span>
-                    <button className="quota-key-link" onClick={() => setAiOpen(true)}>Add your own API key</button>
                   </div>
                 )}
                 <div className="chat-messages" ref={chatMessagesRef}>
@@ -959,55 +919,6 @@ function App() {
                 </button>
               </>
             )}
-          </div>
-        </div>
-      )}
-
-      {aiOpen && (
-        <div className="modal-overlay" onClick={() => setAiOpen(false)}>
-          <div className="export-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="export-modal-header">
-              <h3>AI API Key (optional)</h3>
-              <button
-                className="export-modal-close"
-                onClick={() => setAiOpen(false)}
-              >
-                &times;
-              </button>
-            </div>
-            <p className="export-hint">
-              Bring your own key to use your own AI quota. It is stored only in your browser
-              (localStorage) and sent directly to the AI provider — it is never saved on our server.
-            </p>
-            <select
-              className="export-input"
-              value={aiProvider}
-              onChange={(e) => setAiProvider(e.target.value)}
-            >
-              <option value="openrouter">OpenRouter</option>
-              <option value="gemini">Google Gemini</option>
-            </select>
-            <input
-              type="password"
-              className="export-input"
-              placeholder={`${aiProvider === 'openrouter' ? 'OpenRouter' : 'Google Gemini'} API key`}
-              value={aiApiKey}
-              onChange={(e) => setAiApiKey(e.target.value)}
-            />
-            {aiProvider === 'openrouter' ? (
-              <p className="export-hint">
-                Get a key at{' '}
-                <a href="https://openrouter.ai/keys" target="_blank" rel="noreferrer">openrouter.ai/keys</a>
-              </p>
-            ) : (
-              <p className="export-hint">
-                Get a key at{' '}
-                <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">aistudio.google.com/apikey</a>
-              </p>
-            )}
-            <button className="export-submit" onClick={() => setAiOpen(false)}>
-              {aiApiKey.trim() ? 'Save key' : 'Close'}
-            </button>
           </div>
         </div>
       )}

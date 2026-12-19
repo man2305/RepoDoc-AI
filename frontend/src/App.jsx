@@ -367,6 +367,7 @@ function App() {
           readme: currentReadme,
           message: msg,
           fileContext: result?.analysis?.fileContext || {},
+          codebase: result?.codebase || null,
         }),
       })
 
@@ -387,6 +388,7 @@ function App() {
       let buffer = ''
       let content = ''
       let responseType = 'answer'
+      let retrievedSources = []
       let gotFinal = false
 
       while (true) {
@@ -410,6 +412,10 @@ function App() {
 
             if (data.type) {
               responseType = data.type
+            }
+            if (Array.isArray(data.sources)) {
+              retrievedSources = data.sources
+              setChatMessages(prev => prev.map(m => m.id === streamId ? { ...m, sources: retrievedSources } : m))
             }
             if (data.token) {
               content += data.token
@@ -641,6 +647,8 @@ function App() {
               <div className="result-header">
                 <div className="result-header-left">
                   <h2>Generated README</h2>
+                  {result?.codebase?.status === 'ready' && <span title="Persistent vector index is ready" style={{fontSize:12,marginLeft:10,color:'#059669'}}>Codebase search ready ({result.codebase.chunkCount} chunks)</span>}
+                  {result?.indexingWarning && <span title={result.indexingWarning} style={{fontSize:12,marginLeft:10,color:'#a16207'}}>README mode</span>}
                   <div className="preview-toggle">
                     <button
                       className={`preview-toggle-btn ${previewMode === 'rendered' ? 'active' : ''}`}
@@ -779,7 +787,7 @@ function App() {
                 <div className="chat-messages" ref={chatMessagesRef}>
                   {chatMessages.length === 0 && (
                     <div className="chat-empty">
-                      <p>{quotaExhausted ? 'Offline commands available:' : 'Ask me to modify the README'}</p>
+                      <p>{quotaExhausted ? 'Offline commands available:' : 'Ask about the codebase or modify the README'}</p>
                       <div className="chat-suggestions">
                         {quotaExhausted ? (
                           <>
@@ -809,6 +817,14 @@ function App() {
                     <div key={msg.id || i} className={`chat-message ${msg.role}`}>
                       <div className={`chat-bubble ${msg.streaming ? 'streaming' : ''}`}>
                         <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
+                        {Array.isArray(msg.sources) && msg.sources.length > 0 && (
+                          <div className="codebase-sources" style={{marginTop:12,fontSize:12}}>
+                            <strong>Retrieved sources</strong>
+                            {msg.sources.map((s, index) => (
+                              <div key={index}><code>{s.path}:L{s.startLine}-L{s.endLine}</code></div>
+                            ))}
+                          </div>
+                        )}
                         {msg.streaming && <span className="stream-cursor"></span>}
                       </div>
                       {msg.hasPending && pendingReadme && (

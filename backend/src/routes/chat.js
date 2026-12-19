@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { detectIntent, findTargetSection, applySectionChanges, removeSection, isSectionDeletion } = require('../utils/chatModifier');
+const { enabled: vectorEnabled, retrieveContext } = require('../services/codebaseStore');
 
 const PYTHON_SERVICE_URL = process.env.PYTHON_SERVICE_URL || 'http://127.0.0.1:3002';
 const CHAT_TIMEOUT_MS = 120000;
@@ -10,19 +11,40 @@ const writeEvent = (res, payload) => {
 };
 
 router.post('/chat', async (req, res) => {
-  const { readme, message, fileContext } = req.body;
+  const { readme, message, fileContext, codebase } = req.body;
 
   if (!readme || !message) {
     return res.status(400).json({ error: 'readme and message are required' });
   }
 
+  if (typeof readme !== 'string' || typeof message !== 'string' || message.length > 700 || readme.length > 120000) {
+    return res.status(400).json({error:'Invalid README or message size'});
+  }
   const intent = detectIntent(message);
+  let retrieved = null;
+  if(intent === 'question' && codebase?.id && codebase?.accessKey){
+    if(!vectorEnabled())return res.status(503).json({error:'Codebase search is not configured'});
+    try{
+      retrieved = await retrieveContext(codebase.id,codebase.accessKey,message);
+    }catch(err){
+      return res.status(err.status||503).json({error:err.status===403?'Codebase access denied':err.status===400?err.message:'Codebase retrieval unavailable'});
+    }
+  }
 
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');
   res.setHeader('Connection', 'keep-alive');
   res.setHeader('X-Accel-Buffering', 'no');
   res.flushHeaders();
+  if(retrieved){
+    writeEvent(res,{sources:retrieved.sources,retrievalMode:retrieved.retrievalMode,warning:retrieved.warning});
+    if(retrieved.sources.length===0){
+      writeEvent(res,{type:'answer'});
+      writeEvent(res,{token:'I could not find relevant source code in the indexed repository. Please ask about a specific file or function.'});
+      writeEvent(res,{done:true});
+      return res.end();
+    }
+  }
 
   let mode = 'full';
   let pyReadme = readme;
@@ -63,7 +85,8 @@ router.post('/chat', async (req, res) => {
         instruction: message,
         intent,
         mode,
-        fileContext: fileContext || {},
+        // Never trust browser-provided source context when an indexed workspace exists.
+        fileContext: retrieved ? retrieved.fileContext : (fileContext || {}),
       }),
     });
 

@@ -49,9 +49,11 @@ const upload = multer({
 function isValidGitHubUrl(url) {
   try {
     const parsed = new URL(url);
-    return (parsed.hostname === 'github.com' ||
-            parsed.hostname === 'www.github.com') &&
-           parsed.pathname.split('/').filter(Boolean).length >= 2;
+    return parsed.protocol === 'https:' &&
+           parsed.host === 'github.com' &&
+           !parsed.username && !parsed.password &&
+           !parsed.search && !parsed.hash &&
+           /^\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(?:\.git)?\/?$/.test(parsed.pathname);
   } catch {
     return false;
   }

@@ -58,6 +58,13 @@ async function embedText(text,taskType='RETRIEVAL_DOCUMENT',options={}){
  }
 }
 
+// MongoDB text indexes interpret a field named "language" as a stemmer override.
+// Source-code file extensions such as "md", "js" and "ts" are NOT valid text-index languages.
+function toStoredChunk(chunk, workspaceId, embedding, expiresAt){
+ const {language: fileLanguage, ...metadata}=chunk;
+ return {...metadata,fileLanguage,workspaceId,embedding,expiresAt};
+}
+
 async function indexRepository(projectPath,sourceUrl=null){
  if(!enabled())return {status:'disabled',message:'Configure MongoDB Atlas and Gemini embeddings to enable codebase Q&A'};
  const {chunks,workspaces}=await collections();
@@ -75,7 +82,7 @@ async function indexRepository(projectPath,sourceUrl=null){
     const index=next++;
     const chunk=sourceChunks[index];
     const embedding=await embedText(chunk.path+'\n'+chunk.content);
-    await chunks.insertOne({...chunk,workspaceId,embedding,expiresAt});
+    await chunks.insertOne(toStoredChunk(chunk,workspaceId,embedding,expiresAt));
    }
   });
   await Promise.all(workers);
@@ -159,4 +166,4 @@ async function verifyConnectivity(){
   return true;
 }
 
-module.exports={enabled,embedText,indexRepository,retrieveContext,mergeRanked,formatEvidence,verifyConnectivity};
+module.exports={enabled,embedText,indexRepository,retrieveContext,mergeRanked,formatEvidence,verifyConnectivity,toStoredChunk};

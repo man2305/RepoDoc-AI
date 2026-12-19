@@ -28,3 +28,14 @@ test('embedding API uses configured dimensionality and retrieval task',async()=>
   assert.equal(JSON.parse(request.options.body).outputDimensionality,768);
  }finally{if(old===undefined)delete process.env.GEMINI_API_KEY;else process.env.GEMINI_API_KEY=old;}
 });
+
+test('source language is stored without MongoDB text-index language override',()=>{
+ const source={path:'README.md',language:'md',startLine:1,endLine:3,content:'# Test',hash:'abc'};
+ const result=store.toStoredChunk(source,'ws-1',[0.1],new Date('2030-01-01'));
+ assert.equal(result.fileLanguage,'md');
+ assert.equal(Object.hasOwn(result,'language'),false);
+ assert.equal(result.workspaceId,'ws-1');
+ assert.equal(result.path,'README.md');
+ assert.equal(result.content,'# Test');
+ assert.equal(source.language,'md','original chunk must not be mutated');
+});

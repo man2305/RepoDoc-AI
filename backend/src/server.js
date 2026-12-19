@@ -14,6 +14,7 @@ const healthRoutes = require('./routes/health');
 const analyzeRoutes = require('./routes/analyze');
 const chatRoutes = require('./routes/chat');
 const exportRoutes = require('./routes/export');
+const {router: changeImpactRoutes} = require('./routes/changeImpact');
 const { handleUpgrade } = require('./utils/progressEvents');
 
 process.on('uncaughtException', (err) => {
@@ -91,6 +92,7 @@ app.use('/api', healthRoutes);
 app.use('/api', analyzeRoutes);
 app.use('/api', chatRoutes);
 app.use('/api', exportRoutes);
+app.use('/api', changeImpactRoutes);
 
 // Multer error handling
 app.use((err, req, res, next) => {

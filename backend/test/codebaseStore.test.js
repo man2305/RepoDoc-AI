@@ -1,0 +1,30 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const store=require('../src/services/codebaseStore');
+test('hybrid ranking deduplicates and favors results retrieved twice',()=>{
+ const a={_id:'a',path:'a.ts'};
+ const b={_id:'b',path:'b.ts'};
+ const c={_id:'c',path:'c.ts'};
+ const out=store.mergeRanked([a,b],[b,c],3);
+ assert.equal(out.length,3);
+ assert.equal(out[0]._id,'b');
+});
+test('evidence includes line-specific source references',()=>{
+ const evidence=store.formatEvidence([{path:'src/api.ts',startLine:10,endLine:20,content:'export const handler = true;'}]);
+ assert.equal(evidence.sources[0].ref,'src/api.ts:L10-L20');
+ assert.match(evidence.fileContext['src/api.ts:L10-L20'],/handler/);
+});
+test('embedding API uses configured dimensionality and retrieval task',async()=>{
+ const old=process.env.GEMINI_API_KEY;process.env.GEMINI_API_KEY='unit-test-key';
+ try{
+  let request;
+  const out=await store.embedText('hello','RETRIEVAL_QUERY',{fetcher:async (url,options)=>{
+   request={url,options};
+   return {ok:true,json:async()=>({embedding:{values:Array(768).fill(0.1)}})};
+  }});
+  assert.equal(out.length,768);
+  assert.equal(JSON.parse(request.options.body).taskType,'RETRIEVAL_QUERY');
+  assert.equal(JSON.parse(request.options.body).outputDimensionality,768);
+ }finally{if(old===undefined)delete process.env.GEMINI_API_KEY;else process.env.GEMINI_API_KEY=old;}
+});

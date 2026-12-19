@@ -113,6 +113,8 @@ function App() {
   const [chatMessages, setChatMessages] = useState([])
   const [chatInput, setChatInput] = useState('')
   const [chatLoading, setChatLoading] = useState(false)
+  const [changeImpact, setChangeImpact] = useState(null)
+  const [changeImpactLoading, setChangeImpactLoading] = useState(false)
   const [llmWarning, setLlmWarning] = useState('')
   const [quotaExhausted, setQuotaExhausted] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
@@ -168,6 +170,7 @@ function App() {
     e.preventDefault()
     setError(null)
     setResult(null)
+    setChangeImpact(null)
     setLoading(true)
     setProgress('Connecting to server...')
 
@@ -339,6 +342,26 @@ function App() {
     }
   }
 
+  const handleCheckChanges = async () => {
+    if (!githubUrl.trim() || changeImpactLoading) return
+    setChangeImpactLoading(true)
+    setChangeImpact(null)
+    try {
+      const response = await fetch(`${API_BASE}/api/change-impact`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ githubUrl: githubUrl.trim() })
+      })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.error || 'Unable to compare commits')
+      setChangeImpact(data)
+    } catch (error) {
+      setChangeImpact({error: error.message})
+    } finally {
+      setChangeImpactLoading(false)
+    }
+  }
+
   const handleChatSend = async () => {
     const msg = chatInput.trim()
     if (!msg || chatLoading) return
@@ -367,6 +390,7 @@ function App() {
           readme: currentReadme,
           message: msg,
           fileContext: result?.analysis?.fileContext || {},
+          codebase: result?.codebase || null,
         }),
       })
 
@@ -387,6 +411,7 @@ function App() {
       let buffer = ''
       let content = ''
       let responseType = 'answer'
+      let retrievedSources = []
       let gotFinal = false
 
       while (true) {
@@ -410,6 +435,10 @@ function App() {
 
             if (data.type) {
               responseType = data.type
+            }
+            if (Array.isArray(data.sources)) {
+              retrievedSources = data.sources
+              setChatMessages(prev => prev.map(m => m.id === streamId ? { ...m, sources: retrievedSources } : m))
             }
             if (data.token) {
               content += data.token
@@ -638,9 +667,24 @@ function App() {
         ) : (
           <div className={`result-layout ${chatOpen ? 'chat-open' : ''}`}>
             <div className="result-container">
+              {changeImpact && (
+                <section className="change-impact" style={{padding:12,marginBottom:12,border:'1px solid #8885',borderRadius:8}}>
+                  <strong>Documentation change impact (latest two commits)</strong>
+                  {changeImpact.error && <p>{changeImpact.error}</p>}
+                  {changeImpact.message && <p style={{fontSize:12}}>{changeImpact.message}</p>}
+                  {changeImpact.recommendations?.length === 0 && <p>No matching documentation areas detected.</p>}
+                  {changeImpact.recommendations?.map((item,i)=>(
+                    <p key={i}><strong>{item.section}:</strong> {item.reason}<br />
+                      <code>{item.paths.join(', ')}</code>
+                    </p>
+                  ))}
+                </section>
+              )}
               <div className="result-header">
                 <div className="result-header-left">
                   <h2>Generated README</h2>
+                  {result?.codebase?.status === 'ready' && <span title="Persistent vector index is ready" style={{fontSize:12,marginLeft:10,color:'#059669'}}>Codebase search ready ({result.codebase.chunkCount} chunks)</span>}
+                  {result?.indexingWarning && <span title={result.indexingWarning} style={{fontSize:12,marginLeft:10,color:'#a16207'}}>README mode</span>}
                   <div className="preview-toggle">
                     <button
                       className={`preview-toggle-btn ${previewMode === 'rendered' ? 'active' : ''}`}
@@ -671,6 +715,12 @@ function App() {
                   </div>
                 </div>
                 <div className="result-actions">
+                  {mode === 'url' && githubUrl && (
+                    <button type="button" onClick={handleCheckChanges} disabled={changeImpactLoading}
+                      title="Find documentation sections potentially affected by the two latest commits">
+                      {changeImpactLoading ? 'Checking…' : 'Check docs impact'}
+                    </button>
+                  )}
                   <button
                     onClick={() => setChatOpen(prev => !prev)}
                     className={`chat-toggle-btn ${chatOpen ? 'active' : ''}`}
@@ -779,7 +829,7 @@ function App() {
                 <div className="chat-messages" ref={chatMessagesRef}>
                   {chatMessages.length === 0 && (
                     <div className="chat-empty">
-                      <p>{quotaExhausted ? 'Offline commands available:' : 'Ask me to modify the README'}</p>
+                      <p>{quotaExhausted ? 'Offline commands available:' : 'Ask about the codebase or modify the README'}</p>
                       <div className="chat-suggestions">
                         {quotaExhausted ? (
                           <>
@@ -809,6 +859,14 @@ function App() {
                     <div key={msg.id || i} className={`chat-message ${msg.role}`}>
                       <div className={`chat-bubble ${msg.streaming ? 'streaming' : ''}`}>
                         <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
+                        {Array.isArray(msg.sources) && msg.sources.length > 0 && (
+                          <div className="codebase-sources" style={{marginTop:12,fontSize:12}}>
+                            <strong>Retrieved sources</strong>
+                            {msg.sources.map((s, index) => (
+                              <div key={index}><code>{s.path}:L{s.startLine}-L{s.endLine}</code></div>
+                            ))}
+                          </div>
+                        )}
                         {msg.streaming && <span className="stream-cursor"></span>}
                       </div>
                       {msg.hasPending && pendingReadme && (

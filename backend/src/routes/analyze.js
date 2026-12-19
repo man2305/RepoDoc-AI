@@ -49,9 +49,11 @@ const upload = multer({
 function isValidGitHubUrl(url) {
   try {
     const parsed = new URL(url);
-    return (parsed.hostname === 'github.com' ||
-            parsed.hostname === 'www.github.com') &&
-           parsed.pathname.split('/').filter(Boolean).length >= 2;
+    return parsed.protocol === 'https:' &&
+           parsed.host === 'github.com' &&
+           !parsed.username && !parsed.password &&
+           !parsed.search && !parsed.hash &&
+           /^\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(?:\.git)?\/?$/.test(parsed.pathname);
   } catch {
     return false;
   }
@@ -115,6 +117,7 @@ router.post('/analyze',
     const { generateReadme } = require('../utils/readmeGenerator');
     const { downloadRepo, extractZip, cleanupTempDir } = require('../utils/repoProcessor');
     const { emitProgress, emitStatus } = require('../utils/progressEvents');
+    const { enabled: vectorEnabled, indexRepository } = require('../services/codebaseStore');
 
     const jobId = req.body.jobId || req.query.jobId || null;
     const onProgress = (message, percent) => {
@@ -171,8 +174,24 @@ router.post('/analyze',
         }
       }
 
-      onProgress('Assembling README...', 95);
+      onProgress('Assembling README...', 92);
       const readme = generateReadme(analysis, template);
+
+      // Source repository is available here, before the temporary checkout is removed.
+      // Indexing is optional: documentation generation continues if Atlas is not configured.
+      let codebase = null;
+      let indexingWarning = null;
+      if (vectorEnabled()) {
+        try {
+          onProgress('Indexing source code for semantic search...', 95);
+          codebase = await indexRepository(projectPath, req.body.githubUrl || null);
+        } catch (indexError) {
+          console.error('Codebase indexing failed:', indexError.message);
+          indexingWarning = 'Codebase search unavailable; README generation succeeded.';
+        }
+      } else {
+        indexingWarning = 'Configure MongoDB Atlas and Gemini embeddings to enable codebase Q&A.';
+      }
       onProgress('Done', 100);
       if (jobId) emitStatus(jobId, 'done', 'Analysis complete');
 
@@ -181,6 +200,8 @@ router.post('/analyze',
         success: true,
         readme,
         llmError,
+        codebase,
+        indexingWarning,
         analysis: {
           projectName: analysis.projectName,
           techStack: analysis.techStack,

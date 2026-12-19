@@ -6,6 +6,9 @@ function detectIntent(instruction) {
   const qPatterns = /\b(what|how|why|which|where|when|who|can you|could you|tell me|explain|describe|summarize|list|show|give me|do we|does|is there|are there|is the|are the)\b/i;
   const modPatterns = /\b(add|remove|delete|replace|change|rename|reorder|move|put|shorten|rewrite|edit|update|make|fix|improve|expand|elaborate|add more|include|tone|style|formal|casual|friendl|professional)\b/i;
 
+  // Explanatory questions may mention edit verbs (e.g. "How do I change auth?").
+  // They must not trigger README modifications.
+  if (/^\s*(?:what|how|why|which|where|when|who|explain|describe|summarize|trace|locate|find)\b/i.test(instruction)) return 'question';
   if (modPatterns.test(lower)) return 'modification';
   if (endsWithQuestion || qPatterns.test(lower)) return 'question';
   return 'modification';

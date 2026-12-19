@@ -64,7 +64,7 @@ async function downloadRepo(url) {
   try {
     // Validate URL format
     const parsed = new URL(url);
-    if (!parsed.hostname.includes('github.com')) {
+    if (parsed.protocol !== 'https:' || parsed.host !== 'github.com' || parsed.username || parsed.password || !/^\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(?:\.git)?\/?$/.test(parsed.pathname)) {
       throw new Error('Only GitHub repositories are supported');
     }
 
@@ -73,7 +73,7 @@ async function downloadRepo(url) {
     if (pathParts.length < 2) {
       throw new Error('Invalid GitHub URL format');
     }
-    const repoName = pathParts[pathParts.length - 1].replace('.git', '');
+    const repoName = pathParts[pathParts.length - 1].replace(/\.git$/, '');
 
     // Create temp directory
     repoPath = createTempDir(repoName);
@@ -113,8 +113,24 @@ function extractZip(zipPath) {
     // Create temp directory
     extractPath = createTempDir('zip-extract');
 
-    // Extract ZIP
+    // Inspect every entry before extracting: reject traversal, symlinks and zip bombs.
     const zip = new AdmZip(zipPath);
+    const entries = zip.getEntries();
+    if(entries.length>1500)throw new Error('ZIP contains too many entries');
+    let totalSize=0;
+    for(const entry of entries){
+      const raw=entry.entryName;
+      const normalized=raw.replace(/\\/g,'/');
+      if(!raw || raw.includes('\0') || raw.includes('\\') || normalized.startsWith('/') ||
+         /^[a-z]:/i.test(normalized) || normalized.split('/').includes('..') ||
+         path.posix.normalize(normalized).startsWith('../')) {
+        throw new Error('Unsafe ZIP entry path');
+      }
+      const unixMode=(entry.header.attr>>>16)&0xF000;
+      if(unixMode===0xA000)throw new Error('ZIP symlinks are not allowed');
+      totalSize+=entry.header.size||0;
+      if(totalSize>25*1024*1024)throw new Error('ZIP uncompressed size exceeds 25 MB');
+    }
     zip.extractAllTo(extractPath, true);
 
     // Find the root folder name

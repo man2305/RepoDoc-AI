@@ -1,0 +1,155 @@
+'use strict';
+const mongoose=require('mongoose');
+const crypto=require('node:crypto');
+const {buildCodeChunks}=require('../utils/codeChunks');
+
+const COLLECTION='repodoc_code_chunks';
+const WORKSPACES='repodoc_workspaces';
+const INDEX_NAME=process.env.VECTOR_INDEX_NAME||'repodoc_code_vector';
+const EMBEDDING_MODEL=process.env.EMBEDDING_MODEL||'gemini-embedding-001';
+const DIMENSIONS=768;
+const TTL_MS=24*60*60*1000;
+let connPromise;
+
+function enabled(){return Boolean(process.env.MONGODB_URI && process.env.GEMINI_API_KEY);}
+function sha(s){return crypto.createHash('sha256').update(s).digest('hex');}
+function sleep(ms){return new Promise(resolve=>setTimeout(resolve,ms));}
+async function collections(){
+ if(!enabled())throw new Error('MONGODB_URI and GEMINI_API_KEY are required to enable codebase search');
+ if(!connPromise){
+  connPromise=(async()=>{
+   const connection=mongoose.createConnection(process.env.MONGODB_URI,{dbName:process.env.MONGODB_DB_NAME||'repodoc_ai',maxPoolSize:5});
+   await connection.asPromise();
+   const db=connection.db;
+   const chunks=db.collection(COLLECTION);
+   const workspaces=db.collection(WORKSPACES);
+   await Promise.all([
+    chunks.createIndex({workspaceId:1,hash:1},{unique:true}),
+    chunks.createIndex({expiresAt:1},{expireAfterSeconds:0}),
+    chunks.createIndex({content:'text',path:'text'}),
+    workspaces.createIndex({expiresAt:1},{expireAfterSeconds:0})
+   ]);
+   return {chunks,workspaces};
+  })().catch(err=>{connPromise=null;throw err;});
+ }
+ return connPromise;
+}
+
+async function embedText(text,taskType='RETRIEVAL_DOCUMENT',options={}){
+ const key=process.env.GEMINI_API_KEY;
+ if(!key)throw new Error('GEMINI_API_KEY missing');
+ const fetcher=options.fetcher||fetch;
+ const endpoint='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(EMBEDDING_MODEL)+':embedContent';
+ const payload={model:'models/'+EMBEDDING_MODEL,content:{parts:[{text:text.slice(0,4500)}]},taskType,outputDimensionality:DIMENSIONS};
+ for(let attempt=0;attempt<3;attempt++){
+  let response;
+  try{
+   response=await fetcher(endpoint,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify(payload),signal:AbortSignal.timeout(30000)});
+  }catch(err){if(attempt===2)throw err;await sleep((attempt+1)*500);continue;}
+  if(!response.ok){
+   const errorText=(await response.text()).slice(0,300);
+   if((response.status===429||response.status>=500)&&attempt<2){await sleep((attempt+1)*1000);continue;}
+   throw new Error('Embedding API error '+response.status+': '+errorText);
+  }
+  const data=await response.json();
+  const vector=data.embedding?.values;
+  if(!Array.isArray(vector)||vector.length!==DIMENSIONS||vector.some(n=>!Number.isFinite(n)))throw new Error('Unexpected embedding dimensions');
+  return vector;
+ }
+}
+
+async function indexRepository(projectPath,sourceUrl=null){
+ if(!enabled())return {status:'disabled',message:'Configure MongoDB Atlas and Gemini embeddings to enable codebase Q&A'};
+ const {chunks,workspaces}=await collections();
+ const sourceChunks=buildCodeChunks(projectPath,{maxChunks:Number(process.env.MAX_CODE_CHUNKS)||60,maxBytes:2*1024*1024});
+ if(!sourceChunks.length)return {status:'empty',message:'No supported source files found'};
+ const workspaceId=crypto.randomUUID();
+ const accessKey=crypto.randomBytes(32).toString('hex');
+ const expiresAt=new Date(Date.now()+TTL_MS);
+ await workspaces.insertOne({workspaceId,accessHash:sha(accessKey),sourceUrl,createdAt:new Date(),expiresAt,status:'indexing'});
+ try{
+  // Limit parallel provider requests; each document gets an independent vector.
+  let next=0;
+  const workers=Array.from({length:3},async()=>{
+   while(next<sourceChunks.length){
+    const index=next++;
+    const chunk=sourceChunks[index];
+    const embedding=await embedText(chunk.path+'\n'+chunk.content);
+    await chunks.insertOne({...chunk,workspaceId,embedding,expiresAt});
+   }
+  });
+  await Promise.all(workers);
+  await workspaces.updateOne({workspaceId},{$set:{status:'ready',chunkCount:sourceChunks.length}});
+  return {status:'ready',id:workspaceId,accessKey,chunkCount:sourceChunks.length,expiresAt:expiresAt.toISOString()};
+ }catch(err){
+  await Promise.allSettled([chunks.deleteMany({workspaceId}),workspaces.deleteOne({workspaceId})]);
+  throw err;
+ }
+}
+
+async function authorizeWorkspace(id,accessKey){
+ if(typeof id!=='string'||typeof accessKey!=='string'||!/^[-a-f0-9]{36}$/i.test(id)||! /^[a-f0-9]{64}$/i.test(accessKey)){
+  const err=new Error('Invalid codebase access credentials');err.status=403;throw err;
+ }
+ const {workspaces}=await collections();
+ const ws=await workspaces.findOne({workspaceId:id,status:'ready',expiresAt:{$gt:new Date()}});
+ const actual=Buffer.from(sha(accessKey),'hex');
+ const expected=Buffer.from(ws?.accessHash||'0'.repeat(64),'hex');
+ if(!crypto.timingSafeEqual(actual,expected)||!ws){
+  const err=new Error('Codebase access denied or expired');err.status=403;throw err;
+ }
+ return ws;
+}
+
+function mergeRanked(vectorResults,keywordResults,limit=6){
+ const scores=new Map();
+ for(const [group,weight] of [[vectorResults,1],[keywordResults,1.1]]){
+  group.forEach((item,i)=>{
+   const id=String(item._id);
+   const existing=scores.get(id)||{document:item,score:0};
+   existing.score+=weight/(60+i+1);
+   scores.set(id,existing);
+  });
+ }
+ return Array.from(scores.values()).sort((a,b)=>b.score-a.score).slice(0,limit).map(x=>x.document);
+}
+function formatEvidence(rows){
+ const fileContext={};
+ const sources=[];
+ for(const item of rows){
+  const ref=item.path+':L'+item.startLine+'-L'+item.endLine;
+  fileContext[ref]=item.content.slice(0,3500);
+  sources.push({path:item.path,startLine:item.startLine,endLine:item.endLine,ref});
+ }
+ return {fileContext,sources};
+}
+
+async function retrieveContext(workspaceId,accessKey,question){
+ if(typeof question!=='string'||question.trim().length<3||question.length>700){
+  const err=new Error('Question must be 3-700 characters');err.status=400;throw err;
+ }
+ const workspace=await authorizeWorkspace(workspaceId,accessKey);
+ const {chunks}=await collections();
+ const queryVector=await embedText(question,'RETRIEVAL_QUERY');
+ let vectorRows=[];
+ let warning=null;
+ try {
+  vectorRows=await chunks.aggregate([
+   {$vectorSearch:{index:INDEX_NAME,path:'embedding',queryVector,numCandidates:70,limit:8,filter:{workspaceId}}},
+   {$project:{path:1,content:1,startLine:1,endLine:1,workspaceId:1,score:{$meta:'vectorSearchScore'}}}
+  ]).toArray();
+ }catch(error){
+  // Only lexical search remains available when the Atlas vector index is absent/unavailable.
+  console.warn('Vector Search unavailable:',error.message);
+  warning='Vector index unavailable; using keyword retrieval only';
+ }
+ let keywordRows=[];
+ try {
+  keywordRows=await chunks.find({workspaceId,$text:{$search:question}})
+   .project({path:1,content:1,startLine:1,endLine:1}).limit(8).toArray();
+ }catch(error){console.warn('Text search unavailable:',error.message);}
+ const merged=mergeRanked(vectorRows,keywordRows);
+ return {...formatEvidence(merged),retrievalMode:warning?'keyword-only':'hybrid',warning,sourceUrl:workspace.sourceUrl||null};
+}
+
+module.exports={enabled,embedText,indexRepository,retrieveContext,mergeRanked,formatEvidence};

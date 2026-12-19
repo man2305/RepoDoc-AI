@@ -152,4 +152,11 @@ async function retrieveContext(workspaceId,accessKey,question){
  return {...formatEvidence(merged),retrievalMode:warning?'keyword-only':'hybrid',warning,sourceUrl:workspace.sourceUrl||null};
 }
 
-module.exports={enabled,embedText,indexRepository,retrieveContext,mergeRanked,formatEvidence};
+async function verifyConnectivity(){
+  const {workspaces}=await collections();
+  await workspaces.findOne({workspaceId:'__repodoc_health__'});
+  await embedText('RepoDoc AI connectivity check','RETRIEVAL_QUERY');
+  return true;
+}
+
+module.exports={enabled,embedText,indexRepository,retrieveContext,mergeRanked,formatEvidence,verifyConnectivity};

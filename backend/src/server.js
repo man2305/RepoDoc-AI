@@ -75,8 +75,8 @@ const PORT = process.env.PORT || 3001;
 // Middleware
 app.use(cors({
   origin: (origin, callback) => {
-    const allowed = (process.env.CORS_ORIGIN || 'http://localhost:5173').split(',').map(s => s.trim());
-    if (!origin || allowed.includes(origin) || origin.endsWith('.vercel.app')) {
+    const { isAllowedOrigin } = require('./utils/corsOrigins');
+    if (isAllowedOrigin(origin)) {
       callback(null, true);
     } else {
       callback(new Error('Not allowed by CORS'));
@@ -127,6 +127,20 @@ server.on('upgrade', handleUpgrade);
 server.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);
   pythonProc = startPythonService();
+  // Optional single-shot diagnostics: never expose connection strings or API keys.
+  if (process.env.RAG_STARTUP_CHECK === '1') {
+    const { enabled, verifyConnectivity } = require('./services/codebaseStore');
+    if (!enabled()) {
+      console.warn('RAG startup check skipped: required environment variables are absent.');
+    } else {
+      verifyConnectivity().then(() => {
+        console.info('RAG startup check passed: Atlas and Gemini embeddings are reachable.');
+      }).catch(err => {
+        const status = /Embedding API error (\d+)/.exec(String(err.message))?.[1];
+        console.warn('RAG startup check failed:', status ? 'Gemini embedding API HTTP ' + status : err.name);
+      });
+    }
+  }
 });
 
 // Graceful shutdown

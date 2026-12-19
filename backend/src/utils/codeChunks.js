@@ -1,0 +1,84 @@
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+
+const EXTENSIONS = new Set(['.js','.jsx','.ts','.tsx','.py','.java','.go','.rs','.cpp','.cc','.c','.h','.hpp','.cs','.rb','.php','.vue','.svelte','.md','.json','.yaml','.yml']);
+const IGNORED = new Set(['.git','node_modules','dist','build','.next','coverage','vendor','target','.venv','venv','__pycache__','.idea','.cache','out']);
+const SENSITIVE = /(^|\/)(\.env(?:\..*)?|\.npmrc|\.pypirc|id_rsa|id_ed25519|.*\.(?:pem|key|p12|pfx)|credentials(?:\.json)?|secrets?(?:\.json|\.ya?ml)?)$/i;
+const BOUNDARY = /^\s*(?:export\s+)?(?:async\s+)?(?:function|class|interface|type|def|async\s+def|public\s+class|private\s+class)\b|^\s*(?:export\s+)?(?:const|let)\s+\w+\s*=\s*(?:async\s*)?\(|^\s*(?:app|router)\.(?:get|post|put|patch|delete)\s*\(/;
+
+function collectSourceFiles(root, options = {}) {
+  const maxFiles = Math.min(Number(options.maxFiles) || 400, 1000);
+  const maxBytes = Math.min(Number(options.maxBytes) || 2 * 1024 * 1024, 10 * 1024 * 1024);
+  const maxFileBytes = 80 * 1024;
+  let consumed = 0;
+  const files = [];
+  const visit = (dir, depth) => {
+    if (depth > 12 || files.length >= maxFiles || consumed >= maxBytes) return;
+    let entries;
+    try { entries = fs.readdirSync(dir, {withFileTypes: true}).sort((a,b)=>a.name.localeCompare(b.name)); }
+    catch { return; }
+    for (const entry of entries) {
+      if (files.length >= maxFiles || consumed >= maxBytes) break;
+      if (entry.isSymbolicLink()) continue;
+      const absolute = path.join(dir, entry.name);
+      const relative = path.relative(root, absolute).split(path.sep).join('/');
+      if (entry.isDirectory()) {
+        if (!IGNORED.has(entry.name)) visit(absolute,depth+1);
+        continue;
+      }
+      if (!entry.isFile() || SENSITIVE.test(relative)) continue;
+      if (!EXTENSIONS.has(path.extname(entry.name).toLowerCase())) continue;
+      let stat;
+      try { stat=fs.statSync(absolute); } catch { continue; }
+      if (stat.size>maxFileBytes || stat.size===0 || consumed+stat.size>maxBytes) continue;
+      let content;
+      try { content=fs.readFileSync(absolute,'utf8'); } catch { continue; }
+      if (content.includes('\0')) continue;
+      consumed += stat.size;
+      files.push({ path: relative, content, language: path.extname(relative).slice(1), hash: crypto.createHash('sha256').update(content).digest('hex') });
+    }
+  };
+  visit(root,0);
+  return files;
+}
+
+function chunkSourceFile(file, options = {}) {
+  const maxLines = Math.max(18,Math.min(Number(options.maxLines)||45,100));
+  const overlap = Math.min(Number(options.overlapLines) ?? 5,Math.floor(maxLines/4));
+  const lines = file.content.replace(/\r\n/g,'\n').split('\n');
+  const chunks = [];
+  let start=0;
+  while(start<lines.length) {
+    let end=Math.min(lines.length,start+maxLines);
+    if(end<lines.length){
+      const begin=Math.max(start+15,end-12);
+      for(let i=end-1;i>=begin;i--){
+        if(BOUNDARY.test(lines[i])){end=i;break;}
+      }
+    }
+    if(end<=start) end=Math.min(lines.length,start+maxLines);
+    const content=lines.slice(start,end).join('\n').trim();
+    if(content.length>=16) {
+      chunks.push({ path:file.path,language:file.language, startLine:start+1,endLine:end,
+        content, fileHash:file.hash, hash:crypto.createHash('sha256').update(file.path+':'+content).digest('hex') });
+    }
+    if(end===lines.length)break;
+    start=Math.max(start+1,end-overlap);
+  }
+  return chunks;
+}
+
+function buildCodeChunks(root, options={}) {
+  const maxChunks=Math.min(Number(options.maxChunks)||80,300);
+  const result=[];
+  for(const file of collectSourceFiles(root,options)){
+    for(const chunk of chunkSourceFile(file,options)){
+      result.push(chunk);
+      if(result.length>=maxChunks)return result;
+    }
+  }
+  return result;
+}
+module.exports={collectSourceFiles,chunkSourceFile,buildCodeChunks};

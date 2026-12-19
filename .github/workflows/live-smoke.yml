@@ -1,0 +1,22 @@
+name: Live integration smoke test (one-time)
+on:
+  push:
+    branches: ["feat/live-rag-smoke"]
+  workflow_dispatch:
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Install test dependency
+        run: npm ci
+        working-directory: backend
+      - name: Exercise live frontend, backend, Atlas RAG and change impact
+        run: node test/liveSmoke.cjs
+        working-directory: backend

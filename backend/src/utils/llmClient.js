@@ -1,8 +1,9 @@
 /**
  * LLM Integration
- * Calls Python Flask service which handles LangChain + Gemini
+ * Calls Python Flask service which handles Groq generation
  */
 
+const {redactData} = require('./secretRedaction');
 const PYTHON_SERVICE_URL = process.env.PYTHON_SERVICE_URL || 'http://127.0.0.1:3002';
 
 /**
@@ -48,7 +49,7 @@ async function callPythonGenerate(section, context, techStack) {
     const response = await fetch(`${PYTHON_SERVICE_URL}/api/llm/generate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ section, context, techStack }),
+      body: JSON.stringify(redactData({ section, context, techStack })),
       signal: controller.signal,
     });
 
@@ -81,7 +82,7 @@ async function callPythonEnrichRoutes(routes, context) {
     const response = await fetch(`${PYTHON_SERVICE_URL}/api/llm/enrich-routes`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ routes, context }),
+      body: JSON.stringify(redactData({ routes, context })),
       signal: controller.signal,
     });
 

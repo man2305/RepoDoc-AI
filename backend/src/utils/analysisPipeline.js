@@ -4,6 +4,7 @@
  */
 
 const fs = require('fs');
+const {redactSecrets} = require('./secretRedaction');
 const path = require('path');
 const { detectTechStack } = require('./techStackDetector');
 const { buildProjectContext } = require('./codeContextExtractor');
@@ -23,7 +24,7 @@ const {
 function readFileContent(filePath, maxBytes = 20000) {
   try {
     const content = fs.readFileSync(filePath, 'utf-8');
-    return content.substring(0, maxBytes);
+    return redactSecrets(content).substring(0, maxBytes);
   } catch {
     return '';
   }

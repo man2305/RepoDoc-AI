@@ -1,9 +1,8 @@
 import json
 from flask import Flask, request, jsonify, Response
-from flask_cors import CORS
 
-from config import PYTHON_PORT, GEMINI_API_KEY, OPENROUTER_API_KEY, LLM_PROVIDER
-from llm import invoke_with_retry, stream_openrouter
+from config import PYTHON_PORT, GROQ_API_KEY, GROQ_CHAT_MODEL
+from llm import invoke, stream_groq
 from prompts import (
     chat_question_messages,
     chat_modify_messages,
@@ -21,10 +20,9 @@ from schemas import (
     validate_improvements,
     validate_routes,
 )
-from langchain_core.messages import SystemMessage, HumanMessage
+from prompts import SystemMessage, HumanMessage
 
 app = Flask(__name__)
-CORS(app)
 
 
 def strip_code_fences(text):
@@ -53,18 +51,18 @@ def modify_readme():
     try:
         if intent == 'question':
             messages = chat_question_messages(readme, instruction)
-            result = invoke_with_retry(messages, max_tokens=1024)
+            result = invoke(messages, max_tokens=1024)
             return jsonify({'type': 'answer', 'content': result})
         else:
             messages = chat_modify_messages(readme, instruction)
-            result = invoke_with_retry(messages, max_tokens=8192)
+            result = invoke(messages, max_tokens=8192)
             result = strip_code_fences(result)
             return jsonify({'type': 'readme', 'content': result})
     except Exception as e:
         error_msg = str(e)
         if '429' in error_msg or 'quota' in error_msg.lower():
             return jsonify({'error': 'LLM quota exceeded', 'retryable': True}), 429
-        return jsonify({'error': error_msg}), 500
+        return jsonify({'error': 'AI generation failed'}), 500
 
 
 @app.route('/api/llm/chat-stream', methods=['POST'])
@@ -83,7 +81,7 @@ def chat_stream():
         try:
             if intent == 'question':
                 messages = chat_question_messages(readme, instruction, file_context)
-                max_tokens = 1024
+                max_tokens = 4096
                 resp_type = 'answer'
             elif mode == 'section':
                 messages = chat_modify_section_messages(readme, instruction)
@@ -96,21 +94,17 @@ def chat_stream():
 
             yield f"data: {json.dumps({'type': resp_type})}\n\n"
 
-            if LLM_PROVIDER.lower() == 'openrouter' and OPENROUTER_API_KEY:
-                for token in stream_openrouter(messages, max_tokens=max_tokens):
-                    yield f"data: {json.dumps({'token': token})}\n\n"
-            else:
-                result = invoke_with_retry(messages, max_tokens=max_tokens)
-                yield f"data: {json.dumps({'token': result})}\n\n"
+            for token in stream_groq(messages, max_tokens=max_tokens):
+                yield f"data: {json.dumps({'token': token})}\n\n"
 
             yield "data: [DONE]\n\n"
         except Exception as e:
             error_msg = str(e)
-            print(f"[stream error] {error_msg}")
+            print("[stream error] Generation failed")
             if '429' in error_msg or 'quota' in error_msg.lower():
                 yield f"data: {json.dumps({'error': 'AI quota exhausted. Try again later.'})}\n\n"
             else:
-                yield f"data: {json.dumps({'error': error_msg})}\n\n"
+                yield f"data: {json.dumps({'error': 'AI generation failed'})}\n\n"
 
     return Response(
         generate(),
@@ -147,7 +141,7 @@ def generate_section():
                 SystemMessage(content=OVERVIEW_SYSTEM),
                 HumanMessage(content=f"Project: {context.get('projectName', 'Unknown')}\n\nTech Stack: {tech_str}\n\nFull project context:\n\n{rich_context}\n\nGenerate the detailed overview now."),
             ]
-            result = invoke_with_retry(messages, max_tokens=4096)
+            result = invoke(messages, max_tokens=4096)
             return jsonify({'result': result})
 
         elif section == 'features':
@@ -155,18 +149,16 @@ def generate_section():
                 SystemMessage(content=FEATURES_SYSTEM),
                 HumanMessage(content=f"Project: {context.get('projectName', 'Unknown')}\nTech Stack: {json.dumps(tech_stack)}\n\nFull project context:\n\n{rich_context}\n\nExtract all features as a JSON array of {{title, description}} objects."),
             ]
-            result = invoke_with_retry(messages, max_tokens=4096)
+            result = invoke(messages, max_tokens=4096)
             features = validate_features(result)[:25]
-            if features:
-                return jsonify({'result': features})
-            return jsonify({'result': result})
+            return jsonify({'result': features})
 
         elif section == 'usage':
             messages = [
                 SystemMessage(content=USAGE_SYSTEM),
                 HumanMessage(content=f"Project: {context.get('projectName', 'Unknown')}\nTech Stack: {json.dumps(tech_stack)}\n\nFull project context:\n\n{rich_context}\n\nGenerate comprehensive usage documentation."),
             ]
-            result = invoke_with_retry(messages, max_tokens=4096)
+            result = invoke(messages, max_tokens=4096)
             return jsonify({'result': result})
 
         elif section == 'improvements':
@@ -174,24 +166,22 @@ def generate_section():
                 SystemMessage(content=IMPROVEMENTS_SYSTEM),
                 HumanMessage(content=f"Project: {context.get('projectName', 'Unknown')}\nTech Stack: {json.dumps(tech_stack)}\n\nFull project context:\n\n{rich_context}\n\nSuggest improvements."),
             ]
-            result = invoke_with_retry(messages, max_tokens=2048)
+            result = invoke(messages, max_tokens=2048)
             improvements = validate_improvements(result)[:12]
-            if improvements:
-                return jsonify({'result': improvements})
-            return jsonify({'result': result})
+            return jsonify({'result': improvements})
 
         elif section == 'architecture':
             messages = [
                 SystemMessage(content=ARCHITECTURE_SYSTEM),
                 HumanMessage(content=f"Project: {context.get('projectName', 'Unknown')}\nTech Stack: {json.dumps(tech_stack)}\n\nFull project context:\n\n{rich_context}\n\nGenerate the detailed architecture guide."),
             ]
-            result = invoke_with_retry(messages, max_tokens=4096)
+            result = invoke(messages, max_tokens=4096)
             parsed = extract_json_objects(result)
-            if parsed and isinstance(parsed[0], list):
+            if parsed and isinstance(parsed[0], list) and all(isinstance(item, str) for item in parsed[0]):
                 return jsonify({'result': parsed[0]})
             if '## ' in result:
                 return jsonify({'result': [result]})
-            return jsonify({'result': result})
+            return jsonify({'result': []})
 
         else:
             return jsonify({'error': f'Unknown section: {section}'}), 400
@@ -200,7 +190,7 @@ def generate_section():
         error_msg = str(e)
         if '429' in error_msg or 'quota' in error_msg.lower():
             return jsonify({'error': 'LLM quota exceeded', 'retryable': True}), 429
-        return jsonify({'error': error_msg}), 500
+        return jsonify({'error': 'AI generation failed'}), 500
 
 
 @app.route('/api/llm/enrich-routes', methods=['POST'])
@@ -223,7 +213,7 @@ def enrich_routes():
             SystemMessage(content=ENROUTES_SYSTEM),
             HumanMessage(content=f"Project: {context.get('projectName', 'Unknown')}\n\nRoutes:\n{route_list}\n\nSource code context:\n{src_context}\n\nGenerate detailed descriptions for each route."),
         ]
-        result = invoke_with_retry(messages, max_tokens=2048)
+        result = invoke(messages, max_tokens=2048)
         parsed = validate_routes(result, routes)
         if parsed:
             return jsonify({'result': parsed})
@@ -232,7 +222,7 @@ def enrich_routes():
         error_msg = str(e)
         if '429' in error_msg or 'quota' in error_msg.lower():
             return jsonify({'error': 'LLM quota exceeded', 'retryable': True}), 429
-        return jsonify({'error': error_msg}), 500
+        return jsonify({'error': 'AI generation failed'}), 500
 
 
 def build_rich_context(context):
@@ -264,9 +254,9 @@ def build_rich_context(context):
 
 @app.route('/health', methods=['GET'])
 def health():
-    return jsonify({'status': 'ok', 'llm_configured': bool(GEMINI_API_KEY)})
+    return jsonify({'status': 'ok', 'llm_configured': bool(GROQ_API_KEY)})
 
 
 if __name__ == '__main__':
     print(f"Python LLM service starting on port {PYTHON_PORT}")
-    app.run(host='0.0.0.0', port=PYTHON_PORT, debug=False)
+    app.run(host='127.0.0.1', port=PYTHON_PORT, debug=False)

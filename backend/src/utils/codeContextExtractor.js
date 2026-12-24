@@ -1,3 +1,4 @@
+const {redactSecrets, SENSITIVE_PATH} = require('./secretRedaction');
 /**
  * Code Context Extraction
  * Selects relevant files and builds a condensed context for LLM processing
@@ -8,7 +9,7 @@ const path = require('path');
 const { isExcluded } = require('./repoProcessor');
 
 const MAX_FILE_SIZE_BYTES = 100 * 1024; // 100KB per file
-const MAX_CONTEXT_CHARS = 80000; // ~20K tokens for Gemini
+const MAX_CONTEXT_CHARS = 80000; // Bound the LLM context size
 
 /**
  * File patterns that are most relevant for understanding a project
@@ -123,13 +124,21 @@ function isSourceFile(filePath) {
  */
 function readFileSafely(filePath) {
   try {
-    const stat = fs.statSync(filePath);
+    // Example environment files may contain names but not real credential values.
+    if (SENSITIVE_PATH.test(filePath.replace(/\\/g, '/')) && path.basename(filePath) !== '.env.example') return null;
+    const stat = fs.lstatSync(filePath);
     if (stat.size > MAX_FILE_SIZE_BYTES) {
       return `[File too large: ${(stat.size / 1024).toFixed(1)}KB]`;
     }
     if (stat.size === 0) return null;
     
-    return fs.readFileSync(filePath, 'utf-8');
+    if (!stat.isFile()) return null;
+    const content = fs.readFileSync(filePath, 'utf-8');
+    if (path.basename(filePath) === '.env.example') return content.split('\n').map(line => {
+      const name = /^([A-Z_][A-Z0-9_]*)\s*=/.exec(line.trim());
+      return name ? name[1] + '=[REDACTED]' : '';
+    }).join('\n');
+    return redactSecrets(content);
   } catch (error) {
     return null;
   }
@@ -151,8 +160,8 @@ function generateProjectTree(projectPath, maxDepth = 3) {
       const items = fs.readdirSync(dir)
         .filter(item => !isExcluded(item))
         .sort((a, b) => {
-          const aIsDir = fs.statSync(path.join(dir, a)).isDirectory();
-          const bIsDir = fs.statSync(path.join(dir, b)).isDirectory();
+          const aIsDir = fs.lstatSync(path.join(dir, a)).isDirectory();
+          const bIsDir = fs.lstatSync(path.join(dir, b)).isDirectory();
           if (aIsDir && !bIsDir) return -1;
           if (!aIsDir && bIsDir) return 1;
           return a.localeCompare(b);
@@ -166,7 +175,7 @@ function generateProjectTree(projectPath, maxDepth = 3) {
         const itemPath = path.join(dir, item);
         
         try {
-          const isDir = fs.statSync(itemPath).isDirectory();
+          const isDir = fs.lstatSync(itemPath).isDirectory();
           tree += `${prefix}${connector}${item}${isDir ? '/' : ''}\n`;
           
           if (isDir) {
@@ -217,7 +226,7 @@ function buildProjectContext(projectPath) {
   const pkgJsonPath = path.join(projectPath, 'package.json');
   if (fs.existsSync(pkgJsonPath)) {
     try {
-      const pkg = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf-8'));
+      const pkg = JSON.parse(readFileSafely(pkgJsonPath) || '{}');
       if (pkg.name && typeof pkg.name === 'string') {
         context.projectName = pkg.name.replace(/[-_]/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
       }
@@ -244,7 +253,7 @@ function buildProjectContext(projectPath) {
         const itemPath = path.join(dir, item);
         
         try {
-          const stat = fs.statSync(itemPath);
+          const stat = fs.lstatSync(itemPath);
           
           if (stat.isDirectory()) {
             processDir(itemPath);

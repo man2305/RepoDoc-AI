@@ -31,11 +31,7 @@ export default function DiffPreview({ oldText, newText }) {
               {d.type === 'added' ? '+' : d.type === 'removed' ? '-' : '\u00a0'}
             </span>
             <span className="diff-content">
-              {d.type === 'unchanged' ? (
-                <ReactMarkdown remarkPlugins={[remarkGfm]}>{d.value || '\u00a0'}</ReactMarkdown>
-              ) : (
-                <ReactMarkdown remarkPlugins={[remarkGfm]}>{d.value || '\u00a0'}</ReactMarkdown>
-              )}
+              <ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml components={{ img: () => null }}>{d.value || '\u00a0'}</ReactMarkdown>
             </span>
           </div>
         ))}

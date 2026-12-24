@@ -22,10 +22,10 @@ services:
         generateValue: true
       - key: GEMINI_API_KEY
         sync: false
-      - key: OPENROUTER_API_KEY
+      - key: GROQ_API_KEY
         sync: false
-      - key: LLM_PROVIDER
-        value: openrouter
+      - key: GROQ_CHAT_MODEL
+        value: openai/gpt-oss-120b
       - key: CORS_ORIGIN
         sync: false
       - key: MAX_UPLOAD_SIZE_MB

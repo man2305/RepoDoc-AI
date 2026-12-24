@@ -3,6 +3,9 @@ const router = express.Router();
 const { detectIntent, findTargetSection, applySectionChanges, removeSection, isSectionDeletion } = require('../utils/chatModifier');
 const { enabled: vectorEnabled, retrieveContext } = require('../services/codebaseStore');
 
+const {redactData, redactSecrets} = require('../utils/secretRedaction');
+const {validateAnswer} = require('../utils/citations');
+
 const PYTHON_SERVICE_URL = process.env.PYTHON_SERVICE_URL || 'http://127.0.0.1:3002';
 const CHAT_TIMEOUT_MS = 120000;
 
@@ -11,7 +14,7 @@ const writeEvent = (res, payload) => {
 };
 
 router.post('/chat', async (req, res) => {
-  const { readme, message, fileContext, codebase } = req.body;
+  const { readme, message, codebase } = req.body;
 
   if (!readme || !message) {
     return res.status(400).json({ error: 'readme and message are required' });
@@ -22,6 +25,7 @@ router.post('/chat', async (req, res) => {
   }
   const intent = detectIntent(message);
   let retrieved = null;
+  if (codebase != null && (!codebase.id || !codebase.accessKey) && !(codebase.status === 'empty' && !codebase.id && !codebase.accessKey)) return res.status(403).json({error:'Codebase access denied'});
   if(intent === 'question' && codebase?.id && codebase?.accessKey){
     if(!vectorEnabled())return res.status(503).json({error:'Codebase search is not configured'});
     try{
@@ -40,7 +44,7 @@ router.post('/chat', async (req, res) => {
     writeEvent(res,{sources:retrieved.sources,retrievalMode:retrieved.retrievalMode,warning:retrieved.warning});
     if(retrieved.sources.length===0){
       writeEvent(res,{type:'answer'});
-      writeEvent(res,{token:'I could not find relevant source code in the indexed repository. Please ask about a specific file or function.'});
+      writeEvent(res,{token:'Insufficient repository evidence.'});
       writeEvent(res,{done:true});
       return res.end();
     }
@@ -56,7 +60,7 @@ router.post('/chat', async (req, res) => {
       // Deterministic section removal — no LLM round-trip needed
       const finalReadme = removeSection(readme, targetSection);
       writeEvent(res, { type: 'readme' });
-      writeEvent(res, { final: finalReadme });
+      writeEvent(res, { final: redactSecrets(finalReadme) });
       writeEvent(res, { done: true });
       return res.end();
     }
@@ -68,10 +72,13 @@ router.post('/chat', async (req, res) => {
 
   let fullContent = '';
   let responded = false;
+  let receivedDone = false;
+  const controller = new AbortController();
 
   const timer = setTimeout(() => {
     if (responded) return;
     responded = true;
+    controller.abort();
     writeEvent(res, { error: 'Request timed out. Please try again later.' });
     res.end();
   }, CHAT_TIMEOUT_MS);
@@ -80,21 +87,21 @@ router.post('/chat', async (req, res) => {
     const pyResp = await fetch(`${PYTHON_SERVICE_URL}/api/llm/chat-stream`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        readme: pyReadme,
+      signal: controller.signal,
+      body: JSON.stringify(redactData({
+        readme: retrieved ? 'Indexed repository: use only retrieved evidence.' : pyReadme,
         instruction: message,
         intent,
         mode,
         // Never trust browser-provided source context when an indexed workspace exists.
-        fileContext: retrieved ? retrieved.fileContext : (fileContext || {}),
-      }),
+        fileContext: retrieved ? retrieved.fileContext : {},
+      })),
     });
 
     if (!pyResp.ok) {
       clearTimeout(timer);
-      const err = await pyResp.json().catch(() => ({}));
       responded = true;
-      writeEvent(res, { error: err.error || `Python service error: ${pyResp.status}` });
+      writeEvent(res, { error: `Python service error: ${pyResp.status}` });
       return res.end();
     }
 
@@ -114,30 +121,38 @@ router.post('/chat', async (req, res) => {
         const line = event.trim();
         if (!line.startsWith('data:')) continue;
         const payload = line.slice(5).trim();
-        if (payload === '[DONE]') continue;
+        if (payload === '[DONE]') { receivedDone = true; continue; }
 
-        try {
+        {
           const data = JSON.parse(payload);
-          if (data.type) {
+          if (data.type !== undefined) {
+            if (data.type !== (intent === 'question' ? 'answer' : 'readme')) throw new Error('Unexpected response type');
             writeEvent(res, { type: data.type });
           }
-          if (data.token) {
+          if (data.token !== undefined) {
+            if (typeof data.token !== 'string') throw new Error('Invalid LLM response');
             fullContent += data.token;
-            writeEvent(res, { token: data.token });
+            if (fullContent.length > 150000) throw new Error('LLM response too large');
+            if (!retrieved) writeEvent(res, { token: data.token });
           }
           if (data.error) {
             clearTimeout(timer);
             responded = true;
-            writeEvent(res, { error: data.error });
+            writeEvent(res, { error: 'AI service could not complete the response.' });
             return res.end();
           }
-        } catch {}
+        }
       }
     }
 
     clearTimeout(timer);
     if (responded) return;
 
+    if (!receivedDone || !fullContent.trim()) throw new Error('Incomplete LLM response');
+    if (retrieved) {
+      const checked = validateAnswer(redactSecrets(fullContent), retrieved.sources);
+      writeEvent(res, {token: checked.answer});
+    }
     if (intent === 'modification') {
       let finalReadme;
       if (mode === 'section' && targetSection) {
@@ -145,14 +160,15 @@ router.post('/chat', async (req, res) => {
       } else {
         finalReadme = fullContent;
       }
-      writeEvent(res, { final: finalReadme });
+      writeEvent(res, { final: redactSecrets(finalReadme) });
     }
 
     writeEvent(res, { done: true });
     res.end();
   } catch (err) {
     clearTimeout(timer);
-    console.error('Chat error:', err.message);
+    controller.abort();
+    console.error('Chat request failed');
     if (responded) return;
     responded = true;
     if (err.cause?.code === 'ECONNREFUSED' || err.message.includes('fetch failed')) {
@@ -160,7 +176,7 @@ router.post('/chat', async (req, res) => {
     } else if (err.name === 'AbortError') {
       writeEvent(res, { error: 'Response took too much time. Try again later.' });
     } else {
-      writeEvent(res, { error: err.message });
+      writeEvent(res, { error: 'AI service returned an incomplete or invalid response.' });
     }
     res.end();
   }

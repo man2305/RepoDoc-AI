@@ -2,6 +2,7 @@
 const mongoose=require('mongoose');
 const crypto=require('node:crypto');
 const {buildCodeChunks}=require('../utils/codeChunks');
+const {redactSecrets}=require('../utils/secretRedaction');
 
 const COLLECTION='repodoc_code_chunks';
 const WORKSPACES='repodoc_workspaces';
@@ -18,7 +19,7 @@ async function collections(){
  if(!enabled())throw new Error('MONGODB_URI and GEMINI_API_KEY are required to enable codebase search');
  if(!connPromise){
   connPromise=(async()=>{
-   const connection=mongoose.createConnection(process.env.MONGODB_URI,{dbName:process.env.MONGODB_DB_NAME||'repodoc_ai',maxPoolSize:5});
+   const connection=mongoose.createConnection(process.env.MONGODB_URI,{dbName:process.env.MONGODB_DB_NAME||'repodoc_ai',maxPoolSize:5,serverSelectionTimeoutMS:10000});
    await connection.asPromise();
    const db=connection.db;
    const chunks=db.collection(COLLECTION);
@@ -29,7 +30,7 @@ async function collections(){
     chunks.createIndex({content:'text',path:'text'}),
     workspaces.createIndex({expiresAt:1},{expireAfterSeconds:0})
    ]);
-   return {chunks,workspaces};
+   return {chunks,workspaces,connection};
   })().catch(err=>{connPromise=null;throw err;});
  }
  return connPromise;
@@ -40,16 +41,15 @@ async function embedText(text,taskType='RETRIEVAL_DOCUMENT',options={}){
  if(!key)throw new Error('GEMINI_API_KEY missing');
  const fetcher=options.fetcher||fetch;
  const endpoint='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(EMBEDDING_MODEL)+':embedContent';
- const payload={model:'models/'+EMBEDDING_MODEL,content:{parts:[{text:text.slice(0,4500)}]},taskType,outputDimensionality:DIMENSIONS};
+ const payload={model:'models/'+EMBEDDING_MODEL,content:{parts:[{text:redactSecrets(text).slice(0,4500)}]},taskType,outputDimensionality:DIMENSIONS};
  for(let attempt=0;attempt<3;attempt++){
   let response;
   try{
    response=await fetcher(endpoint,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify(payload),signal:AbortSignal.timeout(30000)});
   }catch(err){if(attempt===2)throw err;await sleep((attempt+1)*500);continue;}
   if(!response.ok){
-   const errorText=(await response.text()).slice(0,300);
    if((response.status===429||response.status>=500)&&attempt<2){await sleep((attempt+1)*1000);continue;}
-   throw new Error('Embedding API error '+response.status+': '+errorText);
+   throw new Error('Embedding API error '+response.status);
   }
   const data=await response.json();
   const vector=data.embedding?.values;
@@ -85,7 +85,8 @@ async function indexRepository(projectPath,sourceUrl=null){
     await chunks.insertOne(toStoredChunk(chunk,workspaceId,embedding,expiresAt));
    }
   });
-  await Promise.all(workers);
+  const outcomes=await Promise.allSettled(workers);
+  if(outcomes.some(result=>result.status==='rejected')) throw new Error('Codebase indexing failed');
   await workspaces.updateOne({workspaceId},{$set:{status:'ready',chunkCount:sourceChunks.length}});
   return {status:'ready',id:workspaceId,accessKey,chunkCount:sourceChunks.length,expiresAt:expiresAt.toISOString()};
  }catch(err){
@@ -94,15 +95,15 @@ async function indexRepository(projectPath,sourceUrl=null){
  }
 }
 
-async function authorizeWorkspace(id,accessKey){
+async function authorizeWorkspace(id,accessKey,getCollections=collections){
  if(typeof id!=='string'||typeof accessKey!=='string'||!/^[-a-f0-9]{36}$/i.test(id)||! /^[a-f0-9]{64}$/i.test(accessKey)){
   const err=new Error('Invalid codebase access credentials');err.status=403;throw err;
  }
- const {workspaces}=await collections();
+ const {workspaces}=await getCollections();
  const ws=await workspaces.findOne({workspaceId:id,status:'ready',expiresAt:{$gt:new Date()}});
  const actual=Buffer.from(sha(accessKey),'hex');
  const expected=Buffer.from(ws?.accessHash||'0'.repeat(64),'hex');
- if(!crypto.timingSafeEqual(actual,expected)||!ws){
+ if(expected.length!==actual.length||!crypto.timingSafeEqual(actual,expected)||!ws||new Date(ws.expiresAt)<=new Date()){
   const err=new Error('Codebase access denied or expired');err.status=403;throw err;
  }
  return ws;
@@ -124,39 +125,48 @@ function formatEvidence(rows){
  const fileContext={};
  const sources=[];
  for(const item of rows){
-  const ref=item.path+':L'+item.startLine+'-L'+item.endLine;
-  fileContext[ref]=item.content.slice(0,3500);
-  sources.push({path:item.path,startLine:item.startLine,endLine:item.endLine,ref});
+  const full=redactSecrets(item.content);
+  const content=full.slice(0,3500);
+  const endLine=full.length>3500?Math.min(item.endLine,item.startLine+content.split('\n').length-1):item.endLine;
+  const ref=item.path+':L'+item.startLine+'-L'+endLine;
+  fileContext[ref]=content;
+  sources.push({path:item.path,startLine:item.startLine,endLine,ref});
  }
  return {fileContext,sources};
 }
 
-async function retrieveContext(workspaceId,accessKey,question){
+async function retrieveContext(workspaceId,accessKey,question,{getCollections=collections,embed=embedText}={}){
  if(typeof question!=='string'||question.trim().length<3||question.length>700){
   const err=new Error('Question must be 3-700 characters');err.status=400;throw err;
  }
- const workspace=await authorizeWorkspace(workspaceId,accessKey);
- const {chunks}=await collections();
- const queryVector=await embedText(question,'RETRIEVAL_QUERY');
+ const workspace=await authorizeWorkspace(workspaceId,accessKey,getCollections);
+ const {chunks}=await getCollections();
+ workspaceId=workspace.workspaceId;
  let vectorRows=[];
  let warning=null;
  try {
+  const queryVector=await embed(question,'RETRIEVAL_QUERY');
   vectorRows=await chunks.aggregate([
    {$vectorSearch:{index:INDEX_NAME,path:'embedding',queryVector,numCandidates:70,limit:8,filter:{workspaceId}}},
    {$project:{path:1,content:1,startLine:1,endLine:1,workspaceId:1,score:{$meta:'vectorSearchScore'}}}
   ]).toArray();
  }catch(error){
   // Only lexical search remains available when the Atlas vector index is absent/unavailable.
-  console.warn('Vector Search unavailable:',error.message);
+  console.warn('Vector Search unavailable');
   warning='Vector index unavailable; using keyword retrieval only';
  }
  let keywordRows=[];
+ let keywordFailed=false;
  try {
   keywordRows=await chunks.find({workspaceId,$text:{$search:question}})
-   .project({path:1,content:1,startLine:1,endLine:1}).limit(8).toArray();
- }catch(error){console.warn('Text search unavailable:',error.message);}
+   .project({path:1,content:1,startLine:1,endLine:1,workspaceId:1,score:{$meta:'textScore'}}).sort({score:{$meta:'textScore'}}).limit(8).toArray();
+ }catch(error){keywordFailed=true;console.warn('Text search unavailable');}
+ if(warning&&keywordFailed)throw new Error('Codebase retrieval unavailable');
+ if(keywordFailed)warning='Keyword retrieval unavailable; using vector retrieval only';
+ vectorRows=vectorRows.filter(row=>row.workspaceId===workspaceId);
+ keywordRows=keywordRows.filter(row=>row.workspaceId===workspaceId);
  const merged=mergeRanked(vectorRows,keywordRows);
- return {...formatEvidence(merged),retrievalMode:warning?'keyword-only':'hybrid',warning,sourceUrl:workspace.sourceUrl||null};
+ return {...formatEvidence(merged),vectorCount:vectorRows.length,retrievalMode:keywordFailed?'vector-only':warning?'keyword-only':'hybrid',warning,sourceUrl:workspace.sourceUrl||null};
 }
 
 async function verifyConnectivity(){
@@ -166,4 +176,4 @@ async function verifyConnectivity(){
   return true;
 }
 
-module.exports={enabled,embedText,indexRepository,retrieveContext,mergeRanked,formatEvidence,verifyConnectivity,toStoredChunk};
+module.exports={authorizeWorkspace,enabled,embedText,indexRepository,retrieveContext,mergeRanked,formatEvidence,verifyConnectivity,toStoredChunk};

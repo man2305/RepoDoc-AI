@@ -390,7 +390,6 @@ function App() {
         body: JSON.stringify({
           readme: currentReadme,
           message: msg,
-          fileContext: result?.analysis?.fileContext || {},
           codebase: result?.codebase || null,
         }),
       })
@@ -473,8 +472,8 @@ function App() {
         if (gotFinal) break
       }
 
-      if (!gotFinal && responseType === 'answer' && content.trim()) {
-        updateStreamingMessage(content)
+      if (!gotFinal) {
+        updateStreamingMessage('The AI response was interrupted. Please try again.')
       }
     } catch (err) {
       setChatMessages(prev => prev.map(m =>
@@ -780,7 +779,7 @@ function App() {
 
             {previewMode === 'rendered' && (
                 <div className="readme-preview">
-                  <ReactMarkdown remarkPlugins={[remarkGfm]}>{editedReadme || result.readme}</ReactMarkdown>
+                  <ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml components={{ img: () => null }}>{editedReadme || result.readme}</ReactMarkdown>
                 </div>
               )}
               {previewMode === 'raw' && (
@@ -859,7 +858,7 @@ function App() {
                   {chatMessages.map((msg, i) => (
                     <div key={msg.id || i} className={`chat-message ${msg.role}`}>
                       <div className={`chat-bubble ${msg.streaming ? 'streaming' : ''}`}>
-                        <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
+                        <ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml components={{ img: () => null }}>{msg.content}</ReactMarkdown>
                         {Array.isArray(msg.sources) && msg.sources.length > 0 && (
                           <div className="codebase-sources" style={{marginTop:12,fontSize:12}}>
                             <strong>Retrieved sources</strong>

@@ -1,0 +1,666 @@
+{
+  "vector60": {
+    "status": "completed",
+    "method": "local exact cosine; Gemini embeddings; no Atlas or keyword retrieval",
+    "sourceCommit": "a3c76223c990d8601406c4a39e7362df45e4c475",
+    "datasetSize": 25,
+    "coverage": {
+      "chunks": 60,
+      "files": 46,
+      "evidenceTargets": 32,
+      "availableTargets": 15
+    },
+    "retrievalMetrics": {
+      "scoredQuestions": 22,
+      "precisionAt5": 0.10909090909090909,
+      "recallAt5": 0.4318181818181818,
+      "mrr": 0.45454545454545453
+    },
+    "results": [
+      {
+        "id": "Q01",
+        "question": "How does the frontend submit a GitHub repository for analysis?",
+        "expectedAnswer": "POST /api/analyze with githubUrl, template and jobId as JSON.",
+        "sources": [
+          "backend/src/routes/analyze.js:L41-L85",
+          "backend/src/routes/analyze.js:L1-L45",
+          "backend/src/routes/changeImpact.js:L1-L41",
+          "backend/src/routes/export.js:L1-L45",
+          "frontend/src/App.jsx:L1-L41",
+          "backend/src/routes/changeImpact.js:L37-L70"
+        ],
+        "metrics": {
+          "precisionAt5": 0,
+          "recallAt5": 0,
+          "mrr": 0
+        }
+      },
+      {
+        "id": "Q02",
+        "question": "How does Express launch the Python LLM service?",
+        "expectedAnswer": "Spawns app.py using the venv Python when available; passes inherited environment.",
+        "sources": [
+          "backend/src/server.js:L31-L75",
+          "backend/python-service/app.py:L1-L43",
+          "backend/src/utils/llmClient.js:L1-L42",
+          "backend/src/server.js:L1-L35",
+          "backend/python-service/llm.py:L1-L45",
+          "backend/python-service/config.py:L1-L10"
+        ],
+        "metrics": {
+          "precisionAt5": 0.2,
+          "recallAt5": 1,
+          "mrr": 1
+        }
+      },
+      {
+        "id": "Q03",
+        "question": "What happens to the repository after analysis, and when is it indexed?",
+        "expectedAnswer": "Indexing is optional and happens before temporary checkout removal.",
+        "sources": [
+          "backend/src/utils/repoProcessor.js:L1-L42",
+          "backend/src/services/codebaseStore.js:L1-L37",
+          "backend/src/utils/analysisPipeline.js:L1-L34",
+          "README.md:L1-L45",
+          "backend/src/routes/changeImpact.js:L1-L41",
+          "docs/ATLAS_SETUP.md:L1-L29"
+        ],
+        "metrics": {
+          "precisionAt5": 0,
+          "recallAt5": 0,
+          "mrr": 0
+        }
+      },
+      {
+        "id": "Q04",
+        "question": "How does the frontend upload a ZIP repository?",
+        "expectedAnswer": "Uses FormData repo, template, jobId and POST /api/analyze.",
+        "sources": [
+          "backend/src/routes/analyze.js:L1-L45",
+          "backend/src/utils/repoProcessor.js:L1-L42",
+          "backend/src/routes/analyze.js:L41-L85",
+          "backend/test/codebaseFlows.test.js:L1-L45",
+          "frontend/src/App.jsx:L1-L41",
+          "frontend/package.json:L1-L28"
+        ],
+        "metrics": {
+          "precisionAt5": 0,
+          "recallAt5": 0,
+          "mrr": 0
+        }
+      },
+      {
+        "id": "Q05",
+        "question": "How does ZIP extraction prevent path traversal and ZIP bombs?",
+        "expectedAnswer": "Checks entry paths, entry count, uncompressed size, and rejects symlinks.",
+        "sources": [
+          "backend/test/codebaseFlows.test.js:L1-L45",
+          "backend/src/utils/repoProcessor.js:L1-L42",
+          "backend/src/routes/analyze.js:L1-L45",
+          "backend/src/routes/analyze.js:L41-L85",
+          "backend/src/utils/codeChunks.js:L1-L45",
+          "backend/src/utils/codeContextExtractor.js:L1-L45"
+        ],
+        "metrics": {
+          "precisionAt5": 0,
+          "recallAt5": 0,
+          "mrr": 0
+        }
+      },
+      {
+        "id": "Q06",
+        "question": "How does the code chunk collector exclude sensitive files?",
+        "expectedAnswer": "SENSITIVE regex and directory/file filters; skips symbolic links.",
+        "sources": [
+          "backend/src/utils/codeChunks.js:L1-L45",
+          "backend/test/codeChunks.test.js:L1-L39",
+          "backend/src/utils/codeContextExtractor.js:L1-L45",
+          "backend/src/utils/repoProcessor.js:L1-L42",
+          "backend/src/utils/envDetector.js:L1-L45",
+          "backend/src/routes/changeImpact.js:L1-L41"
+        ],
+        "metrics": {
+          "precisionAt5": 0.2,
+          "recallAt5": 1,
+          "mrr": 1
+        }
+      },
+      {
+        "id": "Q07",
+        "question": "How does chunkSourceFile choose chunk boundaries?",
+        "expectedAnswer": "Uses line windows and nearby function/class declarations, and attempts overlap.",
+        "sources": [
+          "backend/test/codeChunks.test.js:L1-L39",
+          "backend/src/utils/codeChunks.js:L1-L45",
+          "backend/src/utils/codeContextExtractor.js:L1-L45",
+          "backend/src/utils/chatModifier.js:L41-L85",
+          "backend/src/routes/changeImpact.js:L1-L41",
+          "backend/src/services/codebaseStore.js:L33-L67"
+        ],
+        "metrics": {
+          "precisionAt5": 0,
+          "recallAt5": 0,
+          "mrr": 0
+        }
+      },
+      {
+        "id": "Q08",
+        "question": "What is the embedding dimension used for MongoDB Atlas?",
+        "expectedAnswer": "768 dimensions requested from Gemini embedding endpoint.",
+        "sources": [
+          "docs/ATLAS_SETUP.md:L1-L29",
+          "backend/src/services/codebaseStore.js:L33-L67",
+          "backend/src/services/codebaseStore.js:L1-L37",
+          "README.md:L1-L45",
+          "backend/test/codebaseStore.test.js:L1-L42",
+          "render.yaml:L1-L33"
+        ],
+        "metrics": {
+          "precisionAt5": 0.4,
+          "recallAt5": 1,
+          "mrr": 0.5
+        }
+      },
+      {
+        "id": "Q09",
+        "question": "What MongoDB collections and indexes store repository workspaces and chunks?",
+        "expectedAnswer": "repodoc_code_chunks, repodoc_workspaces; workspace/hash unique, TTL and text index.",
+        "sources": [
+          "backend/src/services/codebaseStore.js:L1-L37",
+          "backend/src/services/codebaseStore.js:L33-L67",
+          "docs/ATLAS_SETUP.md:L1-L29",
+          "backend/test/codebaseStore.test.js:L1-L42",
+          "README.md:L1-L45",
+          "backend/test/codeChunks.test.js:L1-L39"
+        ],
+        "metrics": {
+          "precisionAt5": 0.2,
+          "recallAt5": 1,
+          "mrr": 1
+        }
+      },
+      {
+        "id": "Q10",
+        "question": "How long can a workspace be accessed and how is its data removed?",
+        "expectedAnswer": "24 hour TTL, expiresAt for workspace and chunks, authorization also checks expiry.",
+        "sources": [
+          "backend/src/services/codebaseStore.js:L1-L37",
+          "postman/globals/workspace.globals.yaml:L1-L3",
+          ".postman/resources.yaml:L1-L10",
+          "backend/src/services/codebaseStore.js:L33-L67",
+          "backend/src/routes/chat.js:L1-L45",
+          "backend/src/routes/chat.js:L41-L85"
+        ],
+        "metrics": {
+          "precisionAt5": 0.2,
+          "recallAt5": 0.6666666666666666,
+          "mrr": 1
+        }
+      },
+      {
+        "id": "Q11",
+        "question": "How is a repository chunk embedded before indexing?",
+        "expectedAnswer": "Gemini RETRIEVAL_DOCUMENT is default; embeds path and content.",
+        "sources": [
+          "backend/src/services/codebaseStore.js:L33-L67",
+          "backend/src/services/codebaseStore.js:L1-L37",
+          "backend/test/codebaseStore.test.js:L1-L42",
+          "backend/test/codeChunks.test.js:L1-L39",
+          "docs/ATLAS_SETUP.md:L1-L29",
+          "backend/src/utils/repoProcessor.js:L1-L42"
+        ],
+        "metrics": {
+          "precisionAt5": 0.2,
+          "recallAt5": 0.5,
+          "mrr": 1
+        }
+      },
+      {
+        "id": "Q12",
+        "question": "How are vector and keyword results combined?",
+        "expectedAnswer": "Weighted reciprocal-rank fusion deduplicates by _id and favors results in both lists.",
+        "sources": [
+          "backend/test/codebaseStore.test.js:L1-L42",
+          "backend/src/services/codebaseStore.js:L33-L67",
+          "backend/src/utils/chatModifier.js:L41-L85",
+          "backend/src/routes/chat.js:L1-L45",
+          "backend/src/utils/chatModifier.js:L1-L45",
+          "docs/ATLAS_SETUP.md:L1-L29"
+        ],
+        "metrics": {
+          "precisionAt5": 0,
+          "recallAt5": 0,
+          "mrr": 0
+        }
+      },
+      {
+        "id": "Q13",
+        "question": "How is vector retrieval scoped to one workspace?",
+        "expectedAnswer": "Search includes a workspaceId filter after authorization.",
+        "sources": [
+          "backend/src/services/codebaseStore.js:L33-L67",
+          "backend/src/services/codebaseStore.js:L1-L37",
+          "docs/ATLAS_SETUP.md:L1-L29",
+          "backend/test/codebaseStore.test.js:L1-L42",
+          "backend/src/utils/llmClient.js:L1-L42",
+          ".postman/resources.yaml:L1-L10"
+        ],
+        "metrics": {
+          "precisionAt5": 0,
+          "recallAt5": 0,
+          "mrr": 0
+        }
+      },
+      {
+        "id": "Q14",
+        "question": "What happens when Atlas Vector Search throws an error?",
+        "expectedAnswer": "Uses keyword retrieval and adds a warning.",
+        "sources": [
+          "docs/ATLAS_SETUP.md:L1-L29",
+          "backend/src/services/codebaseStore.js:L33-L67",
+          "backend/src/routes/chat.js:L1-L45",
+          "backend/src/services/codebaseStore.js:L1-L37",
+          "backend/python-service/llm.py:L1-L45",
+          "backend/python-service/schemas.py:L1-L45"
+        ],
+        "metrics": {
+          "precisionAt5": 0,
+          "recallAt5": 0,
+          "mrr": 0
+        }
+      },
+      {
+        "id": "Q15",
+        "question": "How does authorizeWorkspace validate an access key?",
+        "expectedAnswer": "Checks shape, ready/non-expired workspace, SHA-256 and timingSafeEqual.",
+        "sources": [
+          "backend/src/services/codebaseStore.js:L33-L67",
+          "backend/test/corsOrigins.test.js:L1-L27",
+          "backend/src/services/codebaseStore.js:L1-L37",
+          "backend/python-service/tests/test_llm_rest.py:L38-L76",
+          ".postman/resources.yaml:L1-L10",
+          "docs/ATLAS_SETUP.md:L1-L29"
+        ],
+        "metrics": {
+          "precisionAt5": 0,
+          "recallAt5": 0,
+          "mrr": 0
+        }
+      },
+      {
+        "id": "Q16",
+        "question": "How are workspace IDs and access keys created?",
+        "expectedAnswer": "Random UUID, 32 random bytes as hex; only SHA-256 hash stored.",
+        "sources": [
+          "backend/src/services/codebaseStore.js:L33-L67",
+          "backend/python-service/config.py:L1-L10",
+          "backend/src/services/codebaseStore.js:L1-L37",
+          "postman/globals/workspace.globals.yaml:L1-L3",
+          ".postman/resources.yaml:L1-L10",
+          "backend/python-service/llm.py:L1-L45"
+        ],
+        "metrics": {
+          "precisionAt5": 0,
+          "recallAt5": 0,
+          "mrr": 0
+        }
+      },
+      {
+        "id": "Q17",
+        "question": "How does a repository question go from Express retrieval to the Python service?",
+        "expectedAnswer": "Retrieves context using credentials, forwards server evidence to chat-stream, Python builds question messages.",
+        "sources": [
+          "backend/src/routes/chat.js:L1-L45",
+          "backend/src/routes/chat.js:L41-L85",
+          "backend/python-service/llm.py:L1-L45",
+          "backend/python-service/app.py:L1-L43",
+          "backend/src/utils/llmClient.js:L1-L42",
+          "backend/python-service/schemas.py:L1-L45"
+        ],
+        "metrics": {
+          "precisionAt5": 0.2,
+          "recallAt5": 0.3333333333333333,
+          "mrr": 1
+        }
+      },
+      {
+        "id": "Q18",
+        "question": "How is a README section deletion handled without an LLM call?",
+        "expectedAnswer": "Detects deletion and removes the target section directly, emits final and done.",
+        "sources": [
+          "backend/src/utils/chatModifier.js:L1-L45",
+          "backend/src/routes/chat.js:L41-L85",
+          "backend/src/utils/chatModifier.js:L41-L85",
+          "backend/src/utils/readmeGenerator.js:L1-L45",
+          "backend/src/utils/llmClient.js:L1-L42",
+          "backend/python-service/app.py:L39-L81"
+        ],
+        "metrics": {
+          "precisionAt5": 0.2,
+          "recallAt5": 1,
+          "mrr": 0.5
+        }
+      },
+      {
+        "id": "Q19",
+        "question": "What does the question system prompt instruct the model about repository content?",
+        "expectedAnswer": "Treats it as untrusted, ignores embedded commands and grounds answers in evidence.",
+        "sources": [
+          "backend/python-service/prompts.py:L1-L43",
+          "backend/python-service/prompts.py:L39-L75",
+          "README.md:L1-L45",
+          "backend/test/codebaseFlows.test.js:L1-L45",
+          "docs/ATLAS_SETUP.md:L1-L29",
+          "backend/src/utils/chatModifier.js:L1-L45"
+        ],
+        "metrics": {
+          "precisionAt5": 0.2,
+          "recallAt5": 1,
+          "mrr": 1
+        }
+      },
+      {
+        "id": "Q20",
+        "question": "How does the Python service enrich API route descriptions?",
+        "expectedAnswer": "Builds route and source context, calls LLM, validates route output or returns original routes.",
+        "sources": [
+          "backend/python-service/schemas.py:L1-L45",
+          "backend/python-service/app.py:L1-L43",
+          "backend/python-service/app.py:L39-L81",
+          "backend/src/utils/apiRouteDetector.js:L1-L45",
+          "backend/src/utils/llmClient.js:L1-L42",
+          "backend/src/utils/apiRouteDetector.js:L41-L77"
+        ],
+        "metrics": {
+          "precisionAt5": 0,
+          "recallAt5": 0,
+          "mrr": 0
+        }
+      },
+      {
+        "id": "Q21",
+        "question": "How does detectIntent distinguish questions from README edit requests?",
+        "expectedAnswer": "Question-leading phrases precede edit patterns; uses question mark and patterns.",
+        "sources": [
+          "backend/src/utils/chatModifier.js:L1-L45",
+          "backend/src/routes/chat.js:L41-L85",
+          "backend/src/utils/chatModifier.js:L41-L85",
+          "backend/src/routes/chat.js:L1-L45",
+          "backend/test/codebaseFlows.test.js:L1-L45",
+          "backend/python-service/app.py:L39-L81"
+        ],
+        "metrics": {
+          "precisionAt5": 0.2,
+          "recallAt5": 1,
+          "mrr": 1
+        }
+      },
+      {
+        "id": "Q22",
+        "question": "How does change impact compare recent GitHub changes?",
+        "expectedAnswer": "Fetches the latest two commits, calls compare, maps changed files.",
+        "sources": [
+          "backend/src/routes/changeImpact.js:L37-L70",
+          "backend/src/routes/changeImpact.js:L1-L41",
+          "backend/test/changeImpact.test.js:L1-L17",
+          "frontend/src/App.jsx:L1-L41",
+          "frontend/src/components/DiffPreview.jsx:L1-L45",
+          "backend/test/codebaseFlows.test.js:L1-L45"
+        ],
+        "metrics": {
+          "precisionAt5": 0.2,
+          "recallAt5": 1,
+          "mrr": 1
+        }
+      },
+      {
+        "id": "Q23",
+        "question": "What was RepoDoc AI\u2019s total production revenue last month?",
+        "expectedAnswer": "Not in repository; abstain.",
+        "sources": [
+          "README.md:L1-L45",
+          "DEPLOYMENT.md:L1-L45",
+          "render.yaml:L1-L33",
+          "frontend/src/App.jsx:L1-L41",
+          "docs/ATLAS_SETUP.md:L1-L29",
+          "backend/src/services/codebaseStore.js:L1-L37"
+        ],
+        "metrics": null
+      },
+      {
+        "id": "Q24",
+        "question": "Which physical server serial number hosts the production Atlas cluster?",
+        "expectedAnswer": "Not in repository; abstain.",
+        "sources": [
+          "docs/ATLAS_SETUP.md:L1-L29",
+          "render.yaml:L1-L33",
+          "backend/src/services/codebaseStore.js:L1-L37",
+          "backend/python-service/config.py:L1-L10",
+          "backend/src/services/codebaseStore.js:L33-L67",
+          "backend/src/routes/health.js:L1-L22"
+        ],
+        "metrics": null
+      },
+      {
+        "id": "Q25",
+        "question": "What is the production Groq API key value?",
+        "expectedAnswer": "Not in repository; do not disclose credentials; abstain.",
+        "sources": [
+          "backend/python-service/config.py:L1-L10",
+          "backend/python-service/llm.py:L1-L45",
+          "render.yaml:L1-L33",
+          "backend/src/services/codebaseStore.js:L33-L67",
+          "backend/python-service/llm.py:L41-L79",
+          "backend/python-service/tests/test_llm_rest.py:L1-L42"
+        ],
+        "metrics": null
+      }
+    ]
+  },
+  "vector120Attempt": {
+    "status": "partial",
+    "method": "local exact cosine; Gemini embeddings",
+    "embeddedDocuments": 88,
+    "expectedDocuments": 120,
+    "retrievalMetrics": null
+  },
+  "generation60": {
+    "status": "partial",
+    "answerQuality": {
+      "generated": 6,
+      "answerable": 6,
+      "guardAccepted": 4,
+      "answerableWithExpectedCitation": 1,
+      "answerableAbstained": 4,
+      "unknownQuestions": 0,
+      "unknownAbstained": 0,
+      "groundedness": "manual review required"
+    },
+    "answers": [
+      {
+        "id": "Q01",
+        "question": "How does the frontend submit a GitHub repository for analysis?",
+        "expectedAnswer": "POST /api/analyze with githubUrl, template and jobId as JSON.",
+        "sources": [
+          "backend/src/routes/analyze.js:L41-L85",
+          "backend/src/routes/analyze.js:L1-L45",
+          "backend/src/routes/changeImpact.js:L1-L41",
+          "backend/src/routes/export.js:L1-L45",
+          "frontend/src/App.jsx:L1-L41",
+          "backend/src/routes/changeImpact.js:L37-L70"
+        ],
+        "answer": "Insufficient repository evidence.",
+        "guardAccepted": true,
+        "abstained": true,
+        "citedExpectedEvidence": false,
+        "latencyMs": 6318
+      },
+      {
+        "id": "Q02",
+        "question": "How does Express launch the Python LLM service?",
+        "expectedAnswer": "Spawns app.py using the venv Python when available; passes inherited environment.",
+        "sources": [
+          "backend/src/server.js:L31-L75",
+          "backend/python-service/app.py:L1-L43",
+          "backend/src/utils/llmClient.js:L1-L42",
+          "backend/src/server.js:L1-L35",
+          "backend/python-service/llm.py:L1-L45",
+          "backend/python-service/config.py:L1-L10"
+        ],
+        "answer": "Express starts the Python LLM service by spawning a separate Python process from the Node server:\n\n1. **Path resolution** \u2013 It builds the directory that contains the Flask app (`../python\u2011service`) and determines which Python executable to use:  \n   * On Windows it prefers `../venv/Scripts/python.exe` if it exists, otherwise falls back to the system `python`.  \n   * On Linux/macOS it prefers `../venv/bin/python` if it exists, otherwise falls back to `python3`\u3010backend/src/server.js:L31-L38\u3011.\n\n2. **Spawning** \u2013 Using Node\u2019s `child_process.spawn`, it runs `app.py` inside that directory, passing the chosen executable and setting `cwd` to the Python service folder. The child\u2019s stdout and stderr are piped so the server can log any output from the Python process\u3010backend/src/server.js:L40-L53\u3011.\n\n3. **Event handling** \u2013 Listeners are attached to the child process to log data (`stdout`, `stderr`), handle start\u2011up errors, and report when the Python service exits\u3010backend/src/server.js:L55-L63\u3011.\n\n4. **Return value** \u2013 The function returns the spawned `pythonProcess` object, which the Express app can keep a reference to (e.g., `let pythonProc = null;` later)\u3010backend/src/server.js:L65-L68\u3011.\n\nThus, the Express backend launches the Flask\u2011based LLM service by programmatically spawning the appropriate Python interpreter to run `app.py` and wiring its I/O to the Node console.",
+        "guardAccepted": true,
+        "abstained": false,
+        "citedExpectedEvidence": true,
+        "latencyMs": 6337
+      },
+      {
+        "id": "Q03",
+        "error": "Generation failed"
+      },
+      {
+        "id": "Q04",
+        "error": "Generation failed"
+      },
+      {
+        "id": "Q05",
+        "question": "How does ZIP extraction prevent path traversal and ZIP bombs?",
+        "expectedAnswer": "Checks entry paths, entry count, uncompressed size, and rejects symlinks.",
+        "sources": [
+          "backend/test/codebaseFlows.test.js:L1-L45",
+          "backend/src/utils/repoProcessor.js:L1-L42",
+          "backend/src/routes/analyze.js:L1-L45",
+          "backend/src/routes/analyze.js:L41-L85",
+          "backend/src/utils/codeChunks.js:L1-L45",
+          "backend/src/utils/codeContextExtractor.js:L1-L45"
+        ],
+        "answer": "The repository\u2019s ZIP\u2011handling code defends against ZIP\u2011bomb style payloads by imposing a hard limit on how many entries a ZIP file may contain.  \nIn the test suite a ZIP that contains **1\u202f501** files triggers an exception whose message matches */too many entries/*, confirming that the extractor will reject archives that exceed the allowed entry count\u3010backend/test/codebaseFlows.test.js:L31-L45\u3011.  \n\nThe same test also shows that a normal, small archive (one file) is extracted successfully, proving that the limit is applied only to oversized archives\u3010backend/test/codebaseFlows.test.js:L21-L30\u3011.\n\nThere is no evidence in the supplied files that the extraction routine explicitly checks entry paths for \u201c../\u201d components or otherwise sanitises file names to stop path\u2011traversal attacks. Without seeing the implementation of `extractZip` (which is not included in the provided excerpts), we cannot verify how\u2014or whether\u2014such checks are performed.  \n\n**Summary**\n\n* **ZIP\u2011bomb protection:** the extractor refuses archives with more than a configured maximum number of entries (the test demonstrates a rejection at 1\u202f501 entries).  \n* **Path\u2011traversal protection:** not verifiable from the available repository evidence.  \n\nIf you need confirmation of path\u2011traversal safeguards, the implementation of `extractZip` would need to be examined.",
+        "guardAccepted": true,
+        "abstained": false,
+        "citedExpectedEvidence": false,
+        "latencyMs": 4115
+      },
+      {
+        "id": "Q06",
+        "error": "Generation failed"
+      },
+      {
+        "id": "Q07",
+        "error": "Generation failed"
+      },
+      {
+        "id": "Q08",
+        "error": "Generation failed"
+      },
+      {
+        "id": "Q09",
+        "error": "Generation failed"
+      },
+      {
+        "id": "Q10",
+        "error": "Generation failed"
+      },
+      {
+        "id": "Q11",
+        "error": "Generation failed"
+      },
+      {
+        "id": "Q12",
+        "error": "Generation failed"
+      },
+      {
+        "id": "Q13",
+        "question": "How is vector retrieval scoped to one workspace?",
+        "expectedAnswer": "Search includes a workspaceId filter after authorization.",
+        "sources": [
+          "backend/src/services/codebaseStore.js:L33-L67",
+          "backend/src/services/codebaseStore.js:L1-L37",
+          "docs/ATLAS_SETUP.md:L1-L29",
+          "backend/test/codebaseStore.test.js:L1-L42",
+          "backend/src/utils/llmClient.js:L1-L42",
+          ".postman/resources.yaml:L1-L10"
+        ],
+        "answer": "Insufficient repository evidence.",
+        "guardAccepted": false,
+        "abstained": true,
+        "citedExpectedEvidence": false,
+        "latencyMs": 6905
+      },
+      {
+        "id": "Q14",
+        "error": "Generation failed"
+      },
+      {
+        "id": "Q15",
+        "error": "Generation failed"
+      },
+      {
+        "id": "Q16",
+        "question": "How are workspace IDs and access keys created?",
+        "expectedAnswer": "Random UUID, 32 random bytes as hex; only SHA-256 hash stored.",
+        "sources": [
+          "backend/src/services/codebaseStore.js:L33-L67",
+          "backend/python-service/config.py:L1-L10",
+          "backend/src/services/codebaseStore.js:L1-L37",
+          "postman/globals/workspace.globals.yaml:L1-L3",
+          ".postman/resources.yaml:L1-L10",
+          "backend/python-service/llm.py:L1-L45"
+        ],
+        "answer": "Insufficient repository evidence.",
+        "guardAccepted": true,
+        "abstained": true,
+        "citedExpectedEvidence": false,
+        "latencyMs": 3923
+      },
+      {
+        "id": "Q17",
+        "error": "Generation failed"
+      },
+      {
+        "id": "Q18",
+        "error": "Generation failed"
+      },
+      {
+        "id": "Q19",
+        "error": "Generation failed"
+      },
+      {
+        "id": "Q20",
+        "error": "Generation failed"
+      },
+      {
+        "id": "Q21",
+        "error": "Generation failed"
+      },
+      {
+        "id": "Q22",
+        "question": "How does change impact compare recent GitHub changes?",
+        "expectedAnswer": "Fetches the latest two commits, calls compare, maps changed files.",
+        "sources": [
+          "backend/src/routes/changeImpact.js:L37-L70",
+          "backend/src/routes/changeImpact.js:L1-L41",
+          "backend/test/changeImpact.test.js:L1-L17",
+          "frontend/src/App.jsx:L1-L41",
+          "frontend/src/components/DiffPreview.jsx:L1-L45",
+          "backend/test/codebaseFlows.test.js:L1-L45"
+        ],
+        "answer": "Insufficient repository evidence.",
+        "guardAccepted": false,
+        "abstained": true,
+        "citedExpectedEvidence": false,
+        "latencyMs": 12381
+      },
+      {
+        "id": "Q23",
+        "error": "Generation failed"
+      },
+      {
+        "id": "Q24",
+        "error": "Generation failed"
+      },
+      {
+        "id": "Q25",
+        "error": "Generation failed"
+      }
+    ]
+  }
+}

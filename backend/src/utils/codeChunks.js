@@ -5,7 +5,9 @@ const crypto = require('node:crypto');
 const {redactSecrets,SENSITIVE_PATH} = require('./secretRedaction');
 
 const EXTENSIONS = new Set(['.js','.jsx','.ts','.tsx','.py','.java','.go','.rs','.cpp','.cc','.c','.h','.hpp','.cs','.rb','.php','.vue','.svelte','.md','.json','.yaml','.yml']);
-const IGNORED = new Set(['.git','node_modules','dist','build','.next','coverage','vendor','target','.venv','venv','__pycache__','.idea','.cache','out']);
+// evaluation/ is excluded so benchmark questions and results are not indexed
+// as if they were application code (retrieval pollution and answer leakage).
+const IGNORED = new Set(['.git','node_modules','dist','build','.next','coverage','vendor','target','.venv','venv','__pycache__','.idea','.cache','out','evaluation']);
 const BOUNDARY = /^\s*(?:export\s+)?(?:async\s+)?(?:function|class|interface|type|def|async\s+def|public\s+class|private\s+class)\b|^\s*(?:export\s+)?(?:const|let)\s+\w+\s*=\s*(?:async\s*)?\(|^\s*(?:app|router)\.(?:get|post|put|patch|delete)\s*\(/;
 
 function collectSourceFiles(root, options = {}) {

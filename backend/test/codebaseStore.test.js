@@ -58,3 +58,9 @@ test('hybrid ranking drops overlapping chunks from the same file',()=>{
  const out=store.mergeRanked([a,overlap,other],[],2);
  assert.deepEqual(out.map(x=>x._id),['a','c']);
 });
+test('keyword query adds code identifiers from the question',()=>{
+ const query=store.keywordQuery('How does authorizeWorkspace use MAX_CODE_CHUNKS?');
+ assert.match(query,/authorizeWorkspace/);
+ assert.match(query,/MAX_CODE_CHUNKS/);
+ assert.equal(store.keywordQuery('how does it work'),'how does it work');
+});

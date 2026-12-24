@@ -166,6 +166,14 @@ function formatEvidence(rows){
  return {fileContext,sources};
 }
 
+// Add code identifiers from the question to keyword search, so a question
+// naming authorizeWorkspace or MAX_CODE_CHUNKS matches that exact code.
+function keywordQuery(question){
+ const identifiers=question.match(/`([^`]+)`|\b[a-z]+(?:[A-Z][a-z0-9]*)+\b|\b[A-Z][A-Z0-9]+(?:_[A-Z0-9]+)+\b|\b[a-z]+(?:_[a-z0-9]+)+\b/g)||[];
+ const terms=identifiers.map(term=>term.replace(/`/g,''));
+ return terms.length?question+' '+Array.from(new Set(terms)).join(' '):question;
+}
+
 async function retrieveContext(workspaceId,accessKey,question,{getCollections=collections,embed=embedText}={}){
  if(typeof question!=='string'||question.trim().length<3||question.length>700){
   const err=new Error('Question must be 3-700 characters');err.status=400;throw err;
@@ -178,7 +186,7 @@ async function retrieveContext(workspaceId,accessKey,question,{getCollections=co
  try {
   const queryVector=await embed(question,'RETRIEVAL_QUERY');
   vectorRows=await chunks.aggregate([
-   {$vectorSearch:{index:INDEX_NAME,path:'embedding',queryVector,numCandidates:70,limit:8,filter:{workspaceId}}},
+   {$vectorSearch:{index:INDEX_NAME,path:'embedding',queryVector,numCandidates:150,limit:15,filter:{workspaceId}}},
    {$project:{path:1,content:1,startLine:1,endLine:1,workspaceId:1,score:{$meta:'vectorSearchScore'}}}
   ]).toArray();
  }catch(error){
@@ -189,8 +197,8 @@ async function retrieveContext(workspaceId,accessKey,question,{getCollections=co
  let keywordRows=[];
  let keywordFailed=false;
  try {
-  keywordRows=await chunks.find({workspaceId,$text:{$search:question}})
-   .project({path:1,content:1,startLine:1,endLine:1,workspaceId:1,score:{$meta:'textScore'}}).sort({score:{$meta:'textScore'}}).limit(8).toArray();
+  keywordRows=await chunks.find({workspaceId,$text:{$search:keywordQuery(question)}})
+   .project({path:1,content:1,startLine:1,endLine:1,workspaceId:1,score:{$meta:'textScore'}}).sort({score:{$meta:'textScore'}}).limit(15).toArray();
  }catch(error){keywordFailed=true;console.warn('Text search unavailable');}
  if(warning&&keywordFailed)throw new Error('Codebase retrieval unavailable');
  if(keywordFailed)warning='Keyword retrieval unavailable; using vector retrieval only';
@@ -207,4 +215,4 @@ async function verifyConnectivity(){
   return true;
 }
 
-module.exports={authorizeWorkspace,enabled,embedText,chunkEmbeddingText,indexRepository,retrieveContext,mergeRanked,formatEvidence,verifyConnectivity,toStoredChunk,DEFAULT_MAX_CHUNKS};
+module.exports={authorizeWorkspace,enabled,embedText,chunkEmbeddingText,keywordQuery,indexRepository,retrieveContext,mergeRanked,formatEvidence,verifyConnectivity,toStoredChunk,DEFAULT_MAX_CHUNKS};

@@ -1,27 +1,27 @@
-"""Groq generation via its OpenAI-compatible REST API (no extra SDK)."""
+"""Generation via an OpenAI-compatible REST API: Groq in production, or a local model (Ollama/LM Studio) for testing. No extra SDK."""
 import json
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-from config import GROQ_API_KEY, GROQ_CHAT_MODEL
+from config import LLM_API_KEY, LLM_BASE_URL, LLM_MODEL
 
 
 def _request(messages, max_tokens, stream):
-    if not GROQ_API_KEY:
-        raise RuntimeError("GROQ_API_KEY is not configured")
+    if not LLM_API_KEY:
+        raise RuntimeError("LLM_API_KEY/GROQ_API_KEY is not configured")
     payload = {
-        "model": GROQ_CHAT_MODEL,
+        "model": LLM_MODEL,
         "messages": messages,
         "max_completion_tokens": max_tokens,
         "temperature": 0.3,
         "stream": stream,
     }
     return Request(
-        "https://api.groq.com/openai/v1/chat/completions",
+        LLM_BASE_URL + "/chat/completions",
         data=json.dumps(payload).encode("utf-8"),
         headers={
             "Content-Type": "application/json",
-            "Authorization": "Bearer " + GROQ_API_KEY,
+            "Authorization": "Bearer " + LLM_API_KEY,
             "User-Agent": "RepoDoc-AI/1.0 (repository documentation assistant)",
         },
         method="POST",

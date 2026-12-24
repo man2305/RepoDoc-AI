@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 # Keep pure REST tests dependency-free, as they were before the provider change.
 if find_spec("dotenv") is None:
     with patch.dict(sys.modules, {"config": SimpleNamespace(
-        GROQ_API_KEY="", GROQ_CHAT_MODEL="openai/gpt-oss-120b"
+        LLM_API_KEY='test-key', LLM_BASE_URL='https://api.groq.com/openai/v1', LLM_MODEL='test-model'
     )}):
         import llm
 else:
@@ -22,7 +22,7 @@ from prompts import chat_question_messages, chat_modify_messages
 
 class GroqRESTTests(unittest.TestCase):
     def setUp(self):
-        patcher = patch.object(llm, 'GROQ_API_KEY', 'local-test-only-key')
+        patcher = patch.object(llm, 'LLM_API_KEY', 'local-test-only-key')
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -39,6 +39,16 @@ class GroqRESTTests(unittest.TestCase):
         self.assertEqual(data["max_completion_tokens"], 900)
         self.assertEqual(request.get_header("Authorization"), "Bearer local-test-only-key")
         self.assertIn("RepoDoc-AI", request.get_header("User-agent"))
+
+    def test_local_model_base_url_is_used(self):
+        answer = {"choices": [{"message": {"content": "ok"}, "finish_reason": "stop"}]}
+        with patch.object(llm, 'LLM_BASE_URL', 'http://localhost:11434/v1'), \
+             patch.object(llm, 'LLM_MODEL', 'qwen3:4b'), \
+             patch.object(llm, "urlopen", return_value=io.BytesIO(json.dumps(answer).encode())) as fetch:
+            llm.invoke(chat_question_messages("README", "Explain auth"))
+        request = fetch.call_args.args[0]
+        self.assertEqual(request.full_url, "http://localhost:11434/v1/chat/completions")
+        self.assertEqual(json.loads(request.data)["model"], "qwen3:4b")
 
     def test_rejects_empty_or_truncated_response(self):
         for answer in [{"choices": []}, {"choices": [{"message": {"content": "partial"}, "finish_reason": "length"}]}]:

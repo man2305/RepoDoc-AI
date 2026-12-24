@@ -10,7 +10,7 @@ RepoDoc-AI analyzes a GitHub repository or uploaded ZIP, generates project docum
 - **Hybrid retrieval** combining vector similarity with text search.
 - Server-side repository indexing with short-lived workspace access credentials.
 - **Documentation impact suggestions** for changes between a public repository's two latest commits.
-- SSE-based progress and AI responses; automated Node tests and frontend-build CI.
+- WebSocket analysis progress and SSE-streamed AI chat responses; automated Node tests and frontend-build CI.
 
 ## Architecture
 

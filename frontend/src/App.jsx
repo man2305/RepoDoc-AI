@@ -114,8 +114,6 @@ function App() {
   const [chatMessages, setChatMessages] = useState([])
   const [chatInput, setChatInput] = useState('')
   const [chatLoading, setChatLoading] = useState(false)
-  const [changeImpact, setChangeImpact] = useState(null)
-  const [changeImpactLoading, setChangeImpactLoading] = useState(false)
   const [llmWarning, setLlmWarning] = useState('')
   const [quotaExhausted, setQuotaExhausted] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
@@ -171,7 +169,6 @@ function App() {
     e.preventDefault()
     setError(null)
     setResult(null)
-    setChangeImpact(null)
     setLoading(true)
     setProgress('Connecting to server...')
 
@@ -340,26 +337,6 @@ function App() {
       setExportError(err.message)
     } finally {
       setExportLoading(false)
-    }
-  }
-
-  const handleCheckChanges = async () => {
-    if (!githubUrl.trim() || changeImpactLoading) return
-    setChangeImpactLoading(true)
-    setChangeImpact(null)
-    try {
-      const response = await fetch(`${API_BASE}/api/change-impact`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ githubUrl: githubUrl.trim() })
-      })
-      const data = await response.json()
-      if (!response.ok) throw new Error(data.error || 'Unable to compare commits')
-      setChangeImpact(data)
-    } catch (error) {
-      setChangeImpact({error: error.message})
-    } finally {
-      setChangeImpactLoading(false)
     }
   }
 
@@ -667,19 +644,6 @@ function App() {
         ) : (
           <div className={`result-layout ${chatOpen ? 'chat-open' : ''}`}>
             <div className="result-container">
-              {changeImpact && (
-                <section className="change-impact" style={{padding:12,marginBottom:12,border:'1px solid #8885',borderRadius:8}}>
-                  <strong>Documentation change impact (latest two commits)</strong>
-                  {changeImpact.error && <p>{changeImpact.error}</p>}
-                  {changeImpact.message && <p style={{fontSize:12}}>{changeImpact.message}</p>}
-                  {changeImpact.recommendations?.length === 0 && <p>No matching documentation areas detected.</p>}
-                  {changeImpact.recommendations?.map((item,i)=>(
-                    <p key={i}><strong>{item.section}:</strong> {item.reason}<br />
-                      <code>{item.paths.join(', ')}</code>
-                    </p>
-                  ))}
-                </section>
-              )}
               <div className="result-header">
                 <div className="result-header-left">
                   <h2>Generated README</h2>
@@ -715,12 +679,6 @@ function App() {
                   </div>
                 </div>
                 <div className="result-actions">
-                  {mode === 'url' && githubUrl && (
-                    <button type="button" onClick={handleCheckChanges} disabled={changeImpactLoading}
-                      title="Find documentation sections potentially affected by the two latest commits">
-                      {changeImpactLoading ? 'Checking…' : 'Check docs impact'}
-                    </button>
-                  )}
                   <button
                     onClick={() => setChatOpen(prev => !prev)}
                     className={`chat-toggle-btn ${chatOpen ? 'active' : ''}`}

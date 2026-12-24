@@ -74,8 +74,16 @@ function chunkSourceFile(file, options = {}) {
 function buildCodeChunks(root, options={}) {
   const maxChunks=Math.min(Number(options.maxChunks)||80,300);
   const result=[];
+  // Under a chunk cap, application source is indexed before tests, docs and
+  // data files, which otherwise crowd out the code questions are about.
+  const priority=filePath=>{
+    if(/\.(?:md|json|ya?ml)$/.test(filePath))return 3;
+    if(/(?:^|\/)(?:tests?|__tests__|evaluation|docs?|examples?)\//.test(filePath)||/\.(?:test|spec)\./.test(filePath))return 2;
+    if(/(?:^|\/)(?:src|app|lib|server|client)\//.test(filePath))return 0;
+    return 1;
+  };
   const groups=collectSourceFiles(root,options)
-    .sort((a,b)=>Number(/\.(?:md|json|ya?ml)$/.test(a.path))-Number(/\.(?:md|json|ya?ml)$/.test(b.path)))
+    .sort((a,b)=>priority(a.path)-priority(b.path))
     .map(file=>chunkSourceFile(file,options));
   // Give each file a first chunk before taking additional chunks from long files.
   for(let round=0;groups.some(group=>round<group.length);round++){

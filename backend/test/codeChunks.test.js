@@ -36,3 +36,14 @@ test('chunking is deterministic and capped',()=>{
   assert.deepEqual(a,b);
  }finally{fs.rmSync(root,{recursive:true,force:true});}
 });
+
+test('chunk cap indexes application source before tests and docs',()=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'repodoc-priority-'));
+ try{
+  fs.mkdirSync(path.join(root,'docs'));fs.mkdirSync(path.join(root,'src'));
+  fs.writeFileSync(path.join(root,'docs','guide.md'),'# Guide\n'.repeat(20));
+  fs.writeFileSync(path.join(root,'src','main.js'),'function main(){return 1;}\n'.repeat(20));
+  const chunks=buildCodeChunks(root,{maxChunks:1});
+  assert.equal(chunks[0].path,'src/main.js');
+ }finally{fs.rmSync(root,{recursive:true,force:true});}
+});

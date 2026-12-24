@@ -157,8 +157,8 @@ function formatEvidence(rows){
  const sources=[];
  for(const item of rows){
   const full=redactSecrets(item.content);
-  const content=full.slice(0,3500);
-  const endLine=full.length>3500?Math.min(item.endLine,item.startLine+content.split('\n').length-1):item.endLine;
+  const content=full.slice(0,2600);
+  const endLine=full.length>2600?Math.min(item.endLine,item.startLine+content.split('\n').length-1):item.endLine;
   const ref=item.path+':L'+item.startLine+'-L'+endLine;
   fileContext[ref]=content;
   sources.push({path:item.path,startLine:item.startLine,endLine,ref});

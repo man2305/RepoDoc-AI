@@ -81,7 +81,8 @@ def chat_stream():
         try:
             if intent == 'question':
                 messages = chat_question_messages(readme, instruction, file_context)
-                max_tokens = 4096
+                # Answers are short; a smaller cap reduces quota failures.
+                max_tokens = 1024
                 resp_type = 'answer'
             elif mode == 'section':
                 messages = chat_modify_section_messages(readme, instruction)

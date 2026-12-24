@@ -1,137 +1,83 @@
-"""LLM provider calls. Keys stay in server-side environment variables."""
+"""Groq generation via its OpenAI-compatible REST API (no extra SDK)."""
 import json
-import os
-import re
-import time
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-from config import GEMINI_API_KEY, OPENROUTER_API_KEY, LLM_PROVIDER
+from config import GROQ_API_KEY, GROQ_CHAT_MODEL
 
 
-def format_messages(messages):
-    formatted = []
-    for msg in messages:
-        if hasattr(msg, "content"):
-            role = "system" if msg.__class__.__name__ == "SystemMessage" else "user"
-            formatted.append({"role": role, "content": str(msg.content)})
-        else:
-            formatted.append(msg)
-    return formatted
-
-
-def call_gemini(messages, max_tokens=4096):
-    """Use Gemini's maintained REST API, independent of older LangChain adapters."""
-    if not GEMINI_API_KEY:
-        raise RuntimeError("GEMINI_API_KEY is not configured")
-
-    model = os.getenv("GEMINI_CHAT_MODEL", "gemini-3.5-flash-lite").strip()
-    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", model):
-        raise RuntimeError("Invalid GEMINI_CHAT_MODEL")
-
-    system = []
-    content = []
-    for msg in format_messages(messages):
-        if msg["role"] == "system":
-            system.append(msg["content"])
-        else:
-            content.append({"role": "user", "parts": [{"text": msg["content"]}]})
-    if not content:
-        raise RuntimeError("Gemini generation requires a user message")
-
+def _request(messages, max_tokens, stream):
+    if not GROQ_API_KEY:
+        raise RuntimeError("GROQ_API_KEY is not configured")
     payload = {
-        "contents": content,
-        "generationConfig": {"temperature": 0.3, "maxOutputTokens": max_tokens},
+        "model": GROQ_CHAT_MODEL,
+        "messages": messages,
+        "max_completion_tokens": max_tokens,
+        "temperature": 0.3,
+        "stream": stream,
     }
-    if system:
-        payload["systemInstruction"] = {"parts": [{"text": "\n\n".join(system)}]}
-
-    endpoint = (
-        "https://generativelanguage.googleapis.com/v1beta/models/"
-        + model + ":generateContent"
-    )
-    request = Request(
-        endpoint,
+    return Request(
+        "https://api.groq.com/openai/v1/chat/completions",
         data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": "Bearer " + GROQ_API_KEY,
+            "User-Agent": "RepoDoc-AI/1.0 (repository documentation assistant)",
+        },
         method="POST",
-        headers={"Content-Type": "application/json", "x-goog-api-key": GEMINI_API_KEY},
     )
+
+
+def _http_error(error):
+    return RuntimeError("Groq API HTTP " + str(error.code))
+
+
+def invoke(messages, max_tokens=4096):
+    """One bounded request. Quota and provider errors surface to the caller."""
     try:
-        with urlopen(request, timeout=60) as response:
-            result = json.load(response)
+        with urlopen(_request(messages, max_tokens, False), timeout=60) as response:
+            choice = json.load(response)["choices"][0]
+            text = choice["message"]["content"]
+            if choice["finish_reason"] != "stop" or not isinstance(text, str) or not text.strip():
+                raise RuntimeError("Groq returned an incomplete response")
+            return text
     except HTTPError as error:
-        # Never include raw upstream errors, as they can expose project details.
-        if error.code == 429:
-            raise RuntimeError("Gemini API quota exceeded (429)") from None
-        raise RuntimeError("Gemini generation API HTTP " + str(error.code)) from None
-    except URLError:
-        raise RuntimeError("Gemini API network connection failed") from None
+        raise _http_error(error) from None
+    except (URLError, TimeoutError):
+        raise RuntimeError("Groq network request failed") from None
+    except (ValueError, KeyError, IndexError, TypeError):
+        raise RuntimeError("Invalid Groq response") from None
 
+
+def stream_groq(messages, max_tokens=4096):
+    finished = False
+    done = False
     try:
-        parts = result["candidates"][0]["content"]["parts"]
-        text = "".join(p.get("text", "") for p in parts if isinstance(p, dict))
-    except (KeyError, IndexError, TypeError):
-        text = ""
-    if not text.strip():
-        raise RuntimeError("Gemini returned no answer text")
-    return text
-
-
-def call_openrouter(messages, max_tokens=4096):
-    from openai import OpenAI
-
-    client = OpenAI(
-        base_url="https://openrouter.ai/api/v1",
-        api_key=OPENROUTER_API_KEY,
-        timeout=45.0,
-    )
-    response = client.chat.completions.create(
-        model="meta-llama/llama-4-scout-17b-16e-instruct",
-        messages=format_messages(messages),
-        max_tokens=max_tokens,
-        temperature=0.3,
-    )
-    return response.choices[0].message.content
-
-
-def stream_openrouter(messages, max_tokens=4096):
-    from openai import OpenAI
-
-    client = OpenAI(
-        base_url="https://openrouter.ai/api/v1",
-        api_key=OPENROUTER_API_KEY,
-        timeout=60.0,
-    )
-    stream = client.chat.completions.create(
-        model="meta-llama/llama-4-scout-17b-16e-instruct",
-        messages=format_messages(messages),
-        max_tokens=max_tokens,
-        temperature=0.3,
-        stream=True,
-    )
-    for chunk in stream:
-        if not chunk.choices:
-            continue
-        delta = chunk.choices[0].delta
-        if delta and delta.content:
-            yield delta.content
-
-
-def invoke_with_retry(messages, attempts=1, max_tokens=4096):
-    provider = LLM_PROVIDER.lower()
-    if provider == "openrouter" and OPENROUTER_API_KEY:
-        invoke = call_openrouter
-    else:
-        invoke = call_gemini
-
-    last_error = None
-    for attempt in range(attempts + 1):
-        try:
-            return invoke(messages, max_tokens=max_tokens)
-        except Exception as error:
-            last_error = error
-            if "429" in str(error) or "quota" in str(error).lower():
-                raise
-            if attempt < attempts:
-                time.sleep(1)
-    raise last_error
+        with urlopen(_request(messages, max_tokens, True), timeout=60) as response:
+            for raw_line in response:
+                line = raw_line.decode("utf-8").strip()
+                if not line.startswith("data:"):
+                    continue
+                payload = line[5:].strip()
+                if payload == "[DONE]":
+                    done = True
+                    break
+                choices = json.loads(payload).get("choices", [])
+                if not choices:
+                    continue
+                choice = choices[0]
+                token = choice.get("delta", {}).get("content")
+                if token:
+                    if not isinstance(token, str):
+                        raise RuntimeError("Invalid Groq token")
+                    yield token
+                if choice.get("finish_reason") == "stop":
+                    finished = True
+        if not (done and finished):
+            raise RuntimeError("Groq stream incomplete")
+    except HTTPError as error:
+        raise _http_error(error) from None
+    except (URLError, TimeoutError):
+        raise RuntimeError("Groq network request failed") from None
+    except (ValueError, KeyError, IndexError, TypeError):
+        raise RuntimeError("Invalid Groq stream") from None

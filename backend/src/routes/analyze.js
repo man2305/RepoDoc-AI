@@ -167,7 +167,7 @@ router.post('/analyze',
         analysis = await runAnalysis(projectPath, { onProgress });
       } catch (err) {
         if (err.message?.includes('429') || err.message?.includes('quota') || err.message?.includes('Too Many Requests')) {
-          llmError = 'Gemini API tokens exhausted. README generated using deterministic analysis.';
+          llmError = 'LLM API quota exhausted. README generated using deterministic analysis.';
           analysis = await runAnalysis(projectPath, { skipLlm: true, onProgress });
         } else {
           throw err;
@@ -175,7 +175,7 @@ router.post('/analyze',
       }
 
       onProgress('Assembling README...', 92);
-      const readme = generateReadme(analysis, template);
+      const readme = require('../utils/secretRedaction').redactSecrets(generateReadme(analysis, template));
 
       // Source repository is available here, before the temporary checkout is removed.
       // Indexing is optional: documentation generation continues if Atlas is not configured.
@@ -186,7 +186,7 @@ router.post('/analyze',
           onProgress('Indexing source code for semantic search...', 95);
           codebase = await indexRepository(projectPath, req.body.githubUrl || null);
         } catch (indexError) {
-          console.error('Codebase indexing failed:', indexError.message);
+          console.error('Codebase indexing failed');
           indexingWarning = 'Codebase search unavailable; README generation succeeded.';
         }
       } else {
@@ -214,7 +214,7 @@ router.post('/analyze',
       });
 
     } catch (error) {
-      console.error('Analysis error:', error);
+      console.error('Analysis request failed');
       if (jobId) emitStatus(jobId, 'error', error.message || 'Analysis failed');
       return res.status(500).json({
         error: 'Analysis failed',

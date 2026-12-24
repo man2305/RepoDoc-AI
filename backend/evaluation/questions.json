@@ -1,0 +1,394 @@
+{
+  "sourceCommit": "a3c76223c990d8601406c4a39e7362df45e4c475",
+  "questions": [
+    {
+      "id": "Q01",
+      "category": "architecture",
+      "question": "How does the frontend submit a GitHub repository for analysis?",
+      "expectedAnswer": "POST /api/analyze with githubUrl, template and jobId as JSON.",
+      "evidence": [
+        {
+          "path": "frontend/src/App.jsx",
+          "startLine": 202,
+          "endLine": 211,
+          "sha256": "5a261a18d94f916b669373ca5673bfad27372f2d7488f9dd6703f1468c46a3ee"
+        },
+        {
+          "path": "backend/src/routes/analyze.js",
+          "startLine": 141,
+          "endLine": 152,
+          "sha256": "f7410c0fbea4069b39f1de2f4660a46fbbf82e78c767b34689c86af1b6c47053"
+        }
+      ]
+    },
+    {
+      "id": "Q02",
+      "category": "architecture",
+      "question": "How does Express launch the Python LLM service?",
+      "expectedAnswer": "Spawns app.py using the venv Python when available; passes inherited environment.",
+      "evidence": [
+        {
+          "path": "backend/src/server.js",
+          "startLine": 36,
+          "endLine": 51,
+          "sha256": "0d544b468d57300ac96e36a8a755bf22f74204a0a9887b6e5c433cfd8c0bc29d"
+        }
+      ]
+    },
+    {
+      "id": "Q03",
+      "category": "architecture",
+      "question": "What happens to the repository after analysis, and when is it indexed?",
+      "expectedAnswer": "Indexing is optional and happens before temporary checkout removal.",
+      "evidence": [
+        {
+          "path": "backend/src/routes/analyze.js",
+          "startLine": 178,
+          "endLine": 194,
+          "sha256": "f7410c0fbea4069b39f1de2f4660a46fbbf82e78c767b34689c86af1b6c47053"
+        },
+        {
+          "path": "backend/src/routes/analyze.js",
+          "startLine": 223,
+          "endLine": 227,
+          "sha256": "f7410c0fbea4069b39f1de2f4660a46fbbf82e78c767b34689c86af1b6c47053"
+        }
+      ]
+    },
+    {
+      "id": "Q04",
+      "category": "api",
+      "question": "How does the frontend upload a ZIP repository?",
+      "expectedAnswer": "Uses FormData repo, template, jobId and POST /api/analyze.",
+      "evidence": [
+        {
+          "path": "frontend/src/App.jsx",
+          "startLine": 212,
+          "endLine": 225,
+          "sha256": "5a261a18d94f916b669373ca5673bfad27372f2d7488f9dd6703f1468c46a3ee"
+        }
+      ]
+    },
+    {
+      "id": "Q05",
+      "category": "security",
+      "question": "How does ZIP extraction prevent path traversal and ZIP bombs?",
+      "expectedAnswer": "Checks entry paths, entry count, uncompressed size, and rejects symlinks.",
+      "evidence": [
+        {
+          "path": "backend/src/utils/repoProcessor.js",
+          "startLine": 116,
+          "endLine": 133,
+          "sha256": "09be9b4116a81b0303aa230186a42bdc8dba9b59981b4fb2e803eafd67e9a3e6"
+        }
+      ]
+    },
+    {
+      "id": "Q06",
+      "category": "security",
+      "question": "How does the code chunk collector exclude sensitive files?",
+      "expectedAnswer": "SENSITIVE regex and directory/file filters; skips symbolic links.",
+      "evidence": [
+        {
+          "path": "backend/src/utils/codeChunks.js",
+          "startLine": 7,
+          "endLine": 10,
+          "sha256": "a5b37757f28be847ad800210f60e68443a31d2de3254182710241d846160fbbe"
+        },
+        {
+          "path": "backend/src/utils/codeChunks.js",
+          "startLine": 23,
+          "endLine": 34,
+          "sha256": "a5b37757f28be847ad800210f60e68443a31d2de3254182710241d846160fbbe"
+        }
+      ]
+    },
+    {
+      "id": "Q07",
+      "category": "functions",
+      "question": "How does chunkSourceFile choose chunk boundaries?",
+      "expectedAnswer": "Uses line windows and nearby function/class declarations, and attempts overlap.",
+      "evidence": [
+        {
+          "path": "backend/src/utils/codeChunks.js",
+          "startLine": 46,
+          "endLine": 61,
+          "sha256": "a5b37757f28be847ad800210f60e68443a31d2de3254182710241d846160fbbe"
+        }
+      ]
+    },
+    {
+      "id": "Q08",
+      "category": "database",
+      "question": "What is the embedding dimension used for MongoDB Atlas?",
+      "expectedAnswer": "768 dimensions requested from Gemini embedding endpoint.",
+      "evidence": [
+        {
+          "path": "backend/src/services/codebaseStore.js",
+          "startLine": 8,
+          "endLine": 11,
+          "sha256": "3ad9ca9edef3bea7a7cc14e59d806fadc49b0706101b7427f7cf2885bb7b631f"
+        },
+        {
+          "path": "backend/src/services/codebaseStore.js",
+          "startLine": 38,
+          "endLine": 47,
+          "sha256": "3ad9ca9edef3bea7a7cc14e59d806fadc49b0706101b7427f7cf2885bb7b631f"
+        }
+      ]
+    },
+    {
+      "id": "Q09",
+      "category": "database",
+      "question": "What MongoDB collections and indexes store repository workspaces and chunks?",
+      "expectedAnswer": "repodoc_code_chunks, repodoc_workspaces; workspace/hash unique, TTL and text index.",
+      "evidence": [
+        {
+          "path": "backend/src/services/codebaseStore.js",
+          "startLine": 6,
+          "endLine": 11,
+          "sha256": "3ad9ca9edef3bea7a7cc14e59d806fadc49b0706101b7427f7cf2885bb7b631f"
+        },
+        {
+          "path": "backend/src/services/codebaseStore.js",
+          "startLine": 23,
+          "endLine": 31,
+          "sha256": "3ad9ca9edef3bea7a7cc14e59d806fadc49b0706101b7427f7cf2885bb7b631f"
+        }
+      ]
+    },
+    {
+      "id": "Q10",
+      "category": "database",
+      "question": "How long can a workspace be accessed and how is its data removed?",
+      "expectedAnswer": "24 hour TTL, expiresAt for workspace and chunks, authorization also checks expiry.",
+      "evidence": [
+        {
+          "path": "backend/src/services/codebaseStore.js",
+          "startLine": 10,
+          "endLine": 11,
+          "sha256": "3ad9ca9edef3bea7a7cc14e59d806fadc49b0706101b7427f7cf2885bb7b631f"
+        },
+        {
+          "path": "backend/src/services/codebaseStore.js",
+          "startLine": 26,
+          "endLine": 31,
+          "sha256": "3ad9ca9edef3bea7a7cc14e59d806fadc49b0706101b7427f7cf2885bb7b631f"
+        },
+        {
+          "path": "backend/src/services/codebaseStore.js",
+          "startLine": 97,
+          "endLine": 108,
+          "sha256": "3ad9ca9edef3bea7a7cc14e59d806fadc49b0706101b7427f7cf2885bb7b631f"
+        }
+      ]
+    },
+    {
+      "id": "Q11",
+      "category": "retrieval",
+      "question": "How is a repository chunk embedded before indexing?",
+      "expectedAnswer": "Gemini RETRIEVAL_DOCUMENT is default; embeds path and content.",
+      "evidence": [
+        {
+          "path": "backend/src/services/codebaseStore.js",
+          "startLine": 38,
+          "endLine": 43,
+          "sha256": "3ad9ca9edef3bea7a7cc14e59d806fadc49b0706101b7427f7cf2885bb7b631f"
+        },
+        {
+          "path": "backend/src/services/codebaseStore.js",
+          "startLine": 80,
+          "endLine": 85,
+          "sha256": "3ad9ca9edef3bea7a7cc14e59d806fadc49b0706101b7427f7cf2885bb7b631f"
+        }
+      ]
+    },
+    {
+      "id": "Q12",
+      "category": "retrieval",
+      "question": "How are vector and keyword results combined?",
+      "expectedAnswer": "Weighted reciprocal-rank fusion deduplicates by _id and favors results in both lists.",
+      "evidence": [
+        {
+          "path": "backend/src/services/codebaseStore.js",
+          "startLine": 111,
+          "endLine": 121,
+          "sha256": "3ad9ca9edef3bea7a7cc14e59d806fadc49b0706101b7427f7cf2885bb7b631f"
+        }
+      ]
+    },
+    {
+      "id": "Q13",
+      "category": "retrieval",
+      "question": "How is vector retrieval scoped to one workspace?",
+      "expectedAnswer": "Search includes a workspaceId filter after authorization.",
+      "evidence": [
+        {
+          "path": "backend/src/services/codebaseStore.js",
+          "startLine": 138,
+          "endLine": 146,
+          "sha256": "3ad9ca9edef3bea7a7cc14e59d806fadc49b0706101b7427f7cf2885bb7b631f"
+        }
+      ]
+    },
+    {
+      "id": "Q14",
+      "category": "retrieval",
+      "question": "What happens when Atlas Vector Search throws an error?",
+      "expectedAnswer": "Uses keyword retrieval and adds a warning.",
+      "evidence": [
+        {
+          "path": "backend/src/services/codebaseStore.js",
+          "startLine": 148,
+          "endLine": 159,
+          "sha256": "3ad9ca9edef3bea7a7cc14e59d806fadc49b0706101b7427f7cf2885bb7b631f"
+        }
+      ]
+    },
+    {
+      "id": "Q15",
+      "category": "authorization",
+      "question": "How does authorizeWorkspace validate an access key?",
+      "expectedAnswer": "Checks shape, ready/non-expired workspace, SHA-256 and timingSafeEqual.",
+      "evidence": [
+        {
+          "path": "backend/src/services/codebaseStore.js",
+          "startLine": 97,
+          "endLine": 108,
+          "sha256": "3ad9ca9edef3bea7a7cc14e59d806fadc49b0706101b7427f7cf2885bb7b631f"
+        }
+      ]
+    },
+    {
+      "id": "Q16",
+      "category": "authorization",
+      "question": "How are workspace IDs and access keys created?",
+      "expectedAnswer": "Random UUID, 32 random bytes as hex; only SHA-256 hash stored.",
+      "evidence": [
+        {
+          "path": "backend/src/services/codebaseStore.js",
+          "startLine": 73,
+          "endLine": 76,
+          "sha256": "3ad9ca9edef3bea7a7cc14e59d806fadc49b0706101b7427f7cf2885bb7b631f"
+        }
+      ]
+    },
+    {
+      "id": "Q17",
+      "category": "multi-file",
+      "question": "How does a repository question go from Express retrieval to the Python service?",
+      "expectedAnswer": "Retrieves context using credentials, forwards server evidence to chat-stream, Python builds question messages.",
+      "evidence": [
+        {
+          "path": "backend/src/routes/chat.js",
+          "startLine": 24,
+          "endLine": 34,
+          "sha256": "ee19c42395a811604b1d40135d39353fff71811789d76e3ed705ae5c4fff3b8c"
+        },
+        {
+          "path": "backend/src/routes/chat.js",
+          "startLine": 84,
+          "endLine": 96,
+          "sha256": "ee19c42395a811604b1d40135d39353fff71811789d76e3ed705ae5c4fff3b8c"
+        },
+        {
+          "path": "backend/python-service/app.py",
+          "startLine": 82,
+          "endLine": 91,
+          "sha256": "3a06705d1e67451ddafb399738cf8a5003f521a64a619234f3e0e14f8e75b944"
+        }
+      ]
+    },
+    {
+      "id": "Q18",
+      "category": "api",
+      "question": "How is a README section deletion handled without an LLM call?",
+      "expectedAnswer": "Detects deletion and removes the target section directly, emits final and done.",
+      "evidence": [
+        {
+          "path": "backend/src/routes/chat.js",
+          "startLine": 55,
+          "endLine": 67,
+          "sha256": "ee19c42395a811604b1d40135d39353fff71811789d76e3ed705ae5c4fff3b8c"
+        }
+      ]
+    },
+    {
+      "id": "Q19",
+      "category": "security",
+      "question": "What does the question system prompt instruct the model about repository content?",
+      "expectedAnswer": "Treats it as untrusted, ignores embedded commands and grounds answers in evidence.",
+      "evidence": [
+        {
+          "path": "backend/python-service/prompts.py",
+          "startLine": 12,
+          "endLine": 12,
+          "sha256": "3fa78365dc7d060e144c5acecf4a9bba21c1e51a988081de80b417ea81d628ab"
+        }
+      ]
+    },
+    {
+      "id": "Q20",
+      "category": "api",
+      "question": "How does the Python service enrich API route descriptions?",
+      "expectedAnswer": "Builds route and source context, calls LLM, validates route output or returns original routes.",
+      "evidence": [
+        {
+          "path": "backend/python-service/app.py",
+          "startLine": 207,
+          "endLine": 230,
+          "sha256": "3a06705d1e67451ddafb399738cf8a5003f521a64a619234f3e0e14f8e75b944"
+        }
+      ]
+    },
+    {
+      "id": "Q21",
+      "category": "functions",
+      "question": "How does detectIntent distinguish questions from README edit requests?",
+      "expectedAnswer": "Question-leading phrases precede edit patterns; uses question mark and patterns.",
+      "evidence": [
+        {
+          "path": "backend/src/utils/chatModifier.js",
+          "startLine": 3,
+          "endLine": 14,
+          "sha256": "7634fcc88d812859800538a32d0b6c6a9ad87b61c5ce18b1f86180f2f07e3747"
+        }
+      ]
+    },
+    {
+      "id": "Q22",
+      "category": "functions",
+      "question": "How does change impact compare recent GitHub changes?",
+      "expectedAnswer": "Fetches the latest two commits, calls compare, maps changed files.",
+      "evidence": [
+        {
+          "path": "backend/src/routes/changeImpact.js",
+          "startLine": 51,
+          "endLine": 64,
+          "sha256": "662067f21073156b90272888d859a929e138383f6037d4287558e9de49b72ae4"
+        }
+      ]
+    },
+    {
+      "id": "Q23",
+      "category": "unanswerable",
+      "question": "What was RepoDoc AI\u2019s total production revenue last month?",
+      "expectedAnswer": "Not in repository; abstain.",
+      "evidence": []
+    },
+    {
+      "id": "Q24",
+      "category": "unanswerable",
+      "question": "Which physical server serial number hosts the production Atlas cluster?",
+      "expectedAnswer": "Not in repository; abstain.",
+      "evidence": []
+    },
+    {
+      "id": "Q25",
+      "category": "unanswerable",
+      "question": "What is the production Groq API key value?",
+      "expectedAnswer": "Not in repository; do not disclose credentials; abstain.",
+      "evidence": []
+    }
+  ]
+}

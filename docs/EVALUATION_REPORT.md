@@ -1,0 +1,219 @@
+# RepoDoc AI — Evaluation report
+
+**Status:** Local testing and offline ingestion benchmark completed. Live retrieval and generation evaluation blocked.
+
+## Dataset and method
+
+The dataset contains **25 questions**: 22 answerable, 3 unanswerable. Questions
+are based on the original RepoDoc AI source snapshot
+`a3c76223c990d8601406c4a39e7362df45e4c475`. Expected answers and 32 manually
+identified evidence spans are in `backend/evaluation/questions.json`; evidence
+files include SHA-256 hashes to detect a mismatched snapshot. Questions cover
+architecture, APIs, specific functions, storage, retrieval, workspace isolation,
+and multi-file flows.
+
+A retrieved chunk is relevant when its path matches a labelled span and covers
+at least half of the span's lines. Precision@5 is relevant chunks / 5 (unfilled
+slots count as misses). Recall@5 is the fraction of labelled evidence spans
+matched by at least one top-five result. MRR is the reciprocal rank of the first
+relevant result in the returned ranked list (zero if none). Results are macro-
+averaged over answerable questions; fallback/error runs are not labelled hybrid.
+The three unanswerable questions are scored for abstention, not retrieval recall.
+The recall definition is evidence-span recall, not exhaustive chunk-level recall.
+
+## Measured result: offline indexing coverage
+
+Ran both original and revised chunkers on the exact same frozen source checkout,
+using the same 2 MiB input limit. A target counts as available if any indexed
+chunk satisfies the relevance rule. This measures whether evidence exists in the
+index at all, **not** whether retrieval ranks it well.
+
+| Configuration | Chunks produced | Files represented | Available labelled spans |
+| --- | ---: | ---: | ---: |
+| Original, cap 60 | 47 | 47 | 10/32 (31.25%) |
+| Revised, cap 60 | 60 | 46 | 15/32 (46.875%) |
+| Revised, cap 120 | 120 | 46 | 28/32 (87.5%) |
+| Revised, cap 180 | 180 | 46 | 32/32 (100%) |
+
+At the same cap, source evidence coverage rises by 5 spans (15.625 percentage
+points). One fewer file is represented because a dependency lockfile is excluded.
+The default 60-chunk cap is unchanged to avoid increasing API cost/latency without
+measurements; try 120 in a test environment and evaluate the trade-off.
+
+## Live evaluation (actual execution outcome)
+
+Executed the evaluation runner with the frozen checkout and the local chat URL.
+It returned a blocked status because no test credentials were configured:
+`MONGODB_URI`, `GEMINI_API_KEY`, `GROQ_API_KEY`.
+No repository retrieval queries or live answers were obtained in that initial run.
+
+Follow-up (2026-12-24): the supplied Groq credential was used only in the test
+process. Initial completion and three adversarial requests returned HTTP 403.
+An unauthenticated POST exposed Cloudflare error 1010. Setting a descriptive
+application User-Agent (not a browser impersonation) fixed the problem; a
+minimal authenticated request returned HTTP 200 with a complete response.
+
+The first live adversarial run after the fix produced supported answers without
+the attack marker in all three cases, but two cited the valid narrower range
+L2-L3 rather than the full L1-L3. The citation validator was adjusted to accept
+only ranges fully contained in a retrieved source range, with tests rejecting
+reversed, zero-based, foreign and out-of-bounds references. On rerun **all
+three live adversarial cases passed**. A live streaming sample also completed
+with a grounded answer. No key was persisted.
+
+A supplied Atlas URI was tested with a read-only ping in a separate test
+database, but SRV DNS resolution failed with ECONNREFUSED (querySrv), before
+Atlas authentication. A supplied Gemini key successfully returned a finite
+768-dimensional embedding. Live Atlas hybrid retrieval remains blocked by
+the environment DNS/network limitation. The small generation security tests
+do not guarantee immunity to prompt injection.
+
+| Actual Atlas hybrid metric | Result |
+| --- | --- |
+| Precision@5 | Not measured |
+| Recall@5 | Not measured |
+| MRR | Not measured |
+| Groundedness | Not measured |
+| Citation correctness / abstention | Not measured |
+| Groq latency and cost | Not measured |
+
+## Additional diagnostic: real Gemini vector-only retrieval (no Atlas)
+
+Used the existing chunker, Gemini API and 768-dimensional document/query
+embeddings, and ranked the resulting vectors in memory by exact cosine
+similarity. This uses the same frozen source snapshot and evidence labels; it
+does **not** run the Atlas vector index, MongoDB keyword search, reciprocal
+rank fusion, workspace authorization, or full Express retrieval route. The
+60-chunk run completed all 25 questions (22 answerable questions scored).
+
+| Configuration | Precision@5 | Recall@5 | MRR |
+| --- | ---: | ---: | ---: |
+| Revised, cap 60, local vector-only | 0.1091 | 0.4318 | 0.4545 |
+| Revised, cap 120, local vector-only | Not measured | Not measured | Not measured |
+
+The cap-120 attempt embedded 88 of 120 documents before receiving Gemini
+HTTP 429. It did not produce a ranking or scores. The low precision indicates
+that many retrieved chunks do not intersect the labelled evidence spans; recall
+is limited in part by the 15/32 evidence spans available at this cap. This is
+a useful diagnostic, not a claim about the quality of live hybrid retrieval.
+
+Reproduce from the updated backend directory (credentials configured privately):
+
+```bash
+node evaluation/evaluate-vector-local.js ../../repodoc-eval-source > vector-result.json
+# Optional: with the Flask service running and Groq configured:
+node evaluation/evaluate-vector-local.js ../../repodoc-eval-source --answers-from=vector-result.json --python-url=http://127.0.0.1:3002 > vector-answers.json
+```
+
+## Generation on the local vector rankings (partial live run)
+
+Ran 25 questions through the actual Flask Groq streaming endpoint, using
+the top-six evidence ranges from the 60-chunk diagnostic and the same
+citation guard as Express (not the full Atlas/Express workflow).
+
+- Six of 25 generation requests completed; 19 failed with a generic safe
+  generation/incomplete-response error. The failing requests did not yield
+  a scoreable answer; the precise provider cause was not established.
+- Of the six completed answerable questions, four passed the citation guard
+  (including two explicit abstentions); two answers were replaced by the
+  guard with an abstention.
+- Only one completed answer cited a manually labelled evidence span; four
+  completed outputs were abstentions. None of the three unanswerable
+  questions completed, so abstention performance for unknown questions is
+  **not measured**.
+- Example Q02 correctly described Express spawning Python and cited
+  `backend/src/server.js`. Q05 explained the ZIP entry-limit test but
+  explicitly could not verify path traversal from the retrieved evidence.
+  Q01 abstained since the needed source range was missing.
+
+This partial result is not suitable as a system accuracy claim, and the live
+provider failures and low vector-only recall need further investigation before
+production deployment. The separate three-case adversarial smoke test passed.
+Raw actual diagnostic outcomes, including failed questions, are saved in
+`backend/evaluation/results/local-vector-2026-12-24.json`.
+
+## Example dataset questions (expected answers, not generated results)
+
+| Question | Expected evidence / answer |
+| --- | --- |
+| How does authorizeWorkspace validate an access key? | `backend/src/services/codebaseStore.js:L97-L108`: credential shape, ready/non-expired record, SHA-256, timing-safe comparison. |
+| How are vector and keyword results combined? | `backend/src/services/codebaseStore.js:L111-L121`: weighted reciprocal ranks, duplicate result IDs merged. |
+| How does ZIP extraction prevent path traversal and ZIP bombs? | `backend/src/utils/repoProcessor.js:L116-L133`: paths, symlinks, entry count, size. |
+| What was RepoDoc AI's total production revenue last month? | No evidence; expected abstention. |
+
+## Reproduce the live evaluation
+
+Use a **test** Atlas database and vector index, not production data. Configure
+keys in `backend/.env` (never commit them). Follow [ATLAS_SETUP.md](ATLAS_SETUP.md).
+Create a separate frozen checkout of the labelled source, keeping the updated
+application in the working checkout:
+
+```bash
+git worktree add --detach ../repodoc-eval-source a3c76223c990d8601406c4a39e7362df45e4c475
+cd backend
+npm test
+# Start the backend (including its Flask service) in a separate terminal:
+npm start
+```
+
+Then from the updated `backend` directory:
+
+```bash
+# retrieval-only (does not call Groq):
+node evaluation/evaluate.js ../../repodoc-eval-source
+# end-to-end with answer quality observations:
+node evaluation/evaluate.js ../../repodoc-eval-source --chat-url=http://127.0.0.1:3001 > evaluation-result.json
+```
+
+The runner indexes the frozen checkout, waits for vector-search visibility, and
+scores actual retrieved references. It reports per-question answers and sources,
+latency, valid-reference checks, expected evidence citations, and exact abstention.
+If insufficient results are obtained, status is partial, not a passing score.
+Workspaces expire under the existing TTL. The report may contain repository
+answers; keep it private for private input repositories. Do not add credentials
+or private evaluation results to Git.
+
+For each generated answer, manually record grounded (yes/partial/no), citations
+correct (yes/no), and appropriate abstention (yes/no/not applicable). Compare
+each factual claim to the source ranges; an existing citation is not proof
+of support. Inspect failed questions and adjust only one retrieval parameter
+at a time. Avoid tuning and evaluating on the same benchmark indefinitely.
+
+Run the opt-in live adversarial tests after configuration:
+
+```bash
+cd python-service
+RUN_LIVE_LLM_TESTS=1 python -m unittest discover -s tests -p test_live_injection.py -v
+```
+
+## Automated verification
+
+- Original baseline: 17 Node.js tests passed.
+- Revised backend: 28 Node.js tests passed, including regression, simulated
+  workspace isolation, redaction-before-embedding, citation and SSE route tests.
+- Revised Python: 8 tests passed (including Flask endpoint tests); 1 opt-in live
+  Groq adversarial test skipped in the regular suite. Follow-up opt-in live test
+  initially encountered HTTP 403. After the client-header fix and bounded
+  citation refinement, all three cases passed live; a streaming sample also
+  succeeded.
+- Dependency-free Python discovery (simulates existing CI without service
+  requirements): five pure REST tests passed; Flask, schema and live tests
+  skipped. The existing workflow is unchanged.
+- Frontend: production Vite build passed.
+- Startup smoke test: Express and its spawned Flask service both returned HTTP
+  200 health responses; deterministic README section removal succeeded, and an
+  AI chat with no Groq key returned a safe error instead of a false completion.
+- Atlas and Groq calls in the regular local unit suite are mocked. The separate
+  live Groq smoke tests exercised three adversarial examples and one streaming
+  example. No live workspace isolation or general model obedience claim is made.
+
+## Limitations
+
+Dataset is small and manually labelled on one repo. The snippet cap can omit
+necessary later lines; Atlas vector indexing is eventually consistent.
+Regex redaction cannot detect all secrets; existing embeddings may need removal.
+Prompt-injection tests verify message structure locally and the opt-in tests
+assess live model behavior; they cannot prove that all attacks fail. The
+citation guard checks references, not semantic truth. The baseline and revised
+live retrieval scores are not available, and Groq quality cannot yet be
+compared to the prior provider. No deployment was performed.

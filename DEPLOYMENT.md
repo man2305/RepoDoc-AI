@@ -47,6 +47,8 @@
    GOOGLE_CLIENT_SECRET=<your-google-oauth-client-secret>
    JWT_SECRET=<your-jwt-secret>
    GEMINI_API_KEY=<your-gemini-api-key>
+   GROQ_API_KEY=<your-groq-api-key>
+   GROQ_CHAT_MODEL=openai/gpt-oss-120b
    CORS_ORIGIN=<your-vercel-frontend-url>
    MAX_UPLOAD_SIZE_MB=50
    ```
@@ -127,7 +129,9 @@ CORS_ORIGIN=https://repodoc-frontend.vercel.app
 | `GOOGLE_CLIENT_ID` | Render | Google OAuth client ID |
 | `GOOGLE_CLIENT_SECRET` | Render | Google OAuth client secret |
 | `JWT_SECRET` | Render | Random string for JWT signing |
-| `GEMINI_API_KEY` | Render | Google Gemini API key |
+| `GEMINI_API_KEY` | Render | Gemini embeddings key |
+| `GROQ_API_KEY` | Render | Groq generation key (required for AI responses) |
+| `GROQ_CHAT_MODEL` | Render | Generation model (default: openai/gpt-oss-120b) |
 | `CORS_ORIGIN` | Render | Frontend URL for CORS |
 | `MAX_UPLOAD_SIZE_MB` | Render | Max ZIP upload size (default: 50) |
 | `VITE_API_URL` | Vercel | Backend API URL |
@@ -173,3 +177,4 @@ CORS_ORIGIN=https://repodoc-frontend.vercel.app
 4. **Enable Vercel Analytics** for frontend performance
 5. **Consider caching** for frequently analyzed repos
 6. **Set up CI/CD** for automatic deployments on push
+Before deploying this revision, set the Groq key, verify the configured model is available, and run the live evaluation against a test Atlas database. Existing Gemini embeddings and Atlas vector indexes do not change.

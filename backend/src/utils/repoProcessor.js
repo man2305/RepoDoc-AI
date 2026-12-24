@@ -85,6 +85,16 @@ async function downloadRepo(url) {
       '-c', 'core.longpaths=true'
     ]);
 
+    // Do not let an untrusted clone point file readers outside its own directory.
+    const removeSymlinks = dir => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (entry.name === '.git') continue;
+        const file = path.join(dir, entry.name);
+        if (entry.isSymbolicLink()) fs.unlinkSync(file);
+        else if (entry.isDirectory()) removeSymlinks(file);
+      }
+    };
+    removeSymlinks(repoPath);
     return { path: repoPath, name: repoName };
   } catch (error) {
     // Clean up on error

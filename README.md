@@ -26,14 +26,14 @@ flowchart TD
   CHAT --> API
   API --> SEARCH[Hybrid retrieval]
   SEARCH --> DB
-  SEARCH --> LLM[Python LLM service]
+  SEARCH --> LLM[Python service: Groq generation]
   LLM --> UI
 ```
 
 ## Getting started
 
-1. Install Node.js 22+, Python 3.11+, and create a Gemini API key.
-2. Copy `backend/.env.example` to `backend/.env` and configure your LLM provider.
+1. Install Node.js 22+, Python 3.11+, and create a Groq API key for generation. Use a Gemini API key for embeddings if enabling repository Q&A.
+2. Copy `backend/.env.example` to `backend/.env` and configure `GROQ_API_KEY`; optionally configure Atlas and `GEMINI_API_KEY` for codebase Q&A.
 3. Install dependencies:
 
    ```bash
@@ -53,7 +53,7 @@ flowchart TD
 5. Start the backend with `npm run dev`, then frontend with `npm run dev` from its directory.
 6. For **codebase Q&A**, configure a compatible MongoDB Atlas cluster with a Vector Search index as described in [Atlas setup](docs/ATLAS_SETUP.md).
 
-**Without Atlas configuration**, README generation and editing are still available. Vector-backed codebase chat requires both Atlas and Gemini embedding credentials.
+**Without Atlas configuration**, README generation and editing are still available with Groq configured. Vector-backed codebase chat requires both Atlas and Gemini embedding credentials.
 
 ## Security and limitations
 
@@ -82,3 +82,21 @@ cd ../frontend && npm run build
 - `frontend/src/App.jsx` — frontend integration
 
 For actual deployment, additionally implement user authentication, tenant-level authorization, stronger queue processing, and validated production configuration.
+
+
+## Testing and evaluation
+
+Run the existing and added tests:
+
+```bash
+cd backend
+npm test
+cd python-service
+python -m unittest discover -s tests -v
+```
+
+The 25-question benchmark, methodology, actual offline results and live evaluation
+instructions are in [Evaluation report](docs/EVALUATION_REPORT.md).
+See [Engineering decisions](docs/ENGINEERING_DECISIONS.md) for security trade-offs
+and interview explanations. Live evaluation requires a separate Atlas test database,
+Gemini embeddings and a Groq generation key. No real credentials belong in Git.

@@ -2,10 +2,10 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const {redactSecrets,SENSITIVE_PATH} = require('./secretRedaction');
 
 const EXTENSIONS = new Set(['.js','.jsx','.ts','.tsx','.py','.java','.go','.rs','.cpp','.cc','.c','.h','.hpp','.cs','.rb','.php','.vue','.svelte','.md','.json','.yaml','.yml']);
 const IGNORED = new Set(['.git','node_modules','dist','build','.next','coverage','vendor','target','.venv','venv','__pycache__','.idea','.cache','out']);
-const SENSITIVE = /(^|\/)(\.env(?:\..*)?|\.npmrc|\.pypirc|id_rsa|id_ed25519|.*\.(?:pem|key|p12|pfx)|credentials(?:\.json)?|secrets?(?:\.json|\.ya?ml)?)$/i;
 const BOUNDARY = /^\s*(?:export\s+)?(?:async\s+)?(?:function|class|interface|type|def|async\s+def|public\s+class|private\s+class)\b|^\s*(?:export\s+)?(?:const|let)\s+\w+\s*=\s*(?:async\s*)?\(|^\s*(?:app|router)\.(?:get|post|put|patch|delete)\s*\(/;
 
 function collectSourceFiles(root, options = {}) {
@@ -28,7 +28,7 @@ function collectSourceFiles(root, options = {}) {
         if (!IGNORED.has(entry.name)) visit(absolute,depth+1);
         continue;
       }
-      if (!entry.isFile() || SENSITIVE.test(relative)) continue;
+      if (!entry.isFile() || SENSITIVE_PATH.test(relative) || /^(?:package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml)$/i.test(entry.name)) continue;
       if (!EXTENSIONS.has(path.extname(entry.name).toLowerCase())) continue;
       let stat;
       try { stat=fs.statSync(absolute); } catch { continue; }
@@ -36,6 +36,7 @@ function collectSourceFiles(root, options = {}) {
       let content;
       try { content=fs.readFileSync(absolute,'utf8'); } catch { continue; }
       if (content.includes('\0')) continue;
+      content = redactSecrets(content);
       consumed += stat.size;
       files.push({ path: relative, content, language: path.extname(relative).slice(1), hash: crypto.createHash('sha256').update(content).digest('hex') });
     }
@@ -46,7 +47,7 @@ function collectSourceFiles(root, options = {}) {
 
 function chunkSourceFile(file, options = {}) {
   const maxLines = Math.max(18,Math.min(Number(options.maxLines)||45,100));
-  const overlap = Math.min(Number(options.overlapLines) ?? 5,Math.floor(maxLines/4));
+  const overlap = Math.max(0, Math.min(Number.isFinite(Number(options.overlapLines)) ? Math.floor(Number(options.overlapLines)) : 5,Math.floor(maxLines/4)));
   const lines = file.content.replace(/\r\n/g,'\n').split('\n');
   const chunks = [];
   let start=0;
@@ -59,10 +60,10 @@ function chunkSourceFile(file, options = {}) {
       }
     }
     if(end<=start) end=Math.min(lines.length,start+maxLines);
-    const content=lines.slice(start,end).join('\n').trim();
-    if(content.length>=16) {
+    const content=lines.slice(start,end).join('\n');
+    if(content.trim().length>=16) {
       chunks.push({ path:file.path,language:file.language, startLine:start+1,endLine:end,
-        content, fileHash:file.hash, hash:crypto.createHash('sha256').update(file.path+':'+content).digest('hex') });
+        content, fileHash:file.hash, hash:crypto.createHash('sha256').update(file.path+':'+(start+1)+':'+content).digest('hex') });
     }
     if(end===lines.length)break;
     start=Math.max(start+1,end-overlap);
@@ -73,9 +74,13 @@ function chunkSourceFile(file, options = {}) {
 function buildCodeChunks(root, options={}) {
   const maxChunks=Math.min(Number(options.maxChunks)||80,300);
   const result=[];
-  for(const file of collectSourceFiles(root,options)){
-    for(const chunk of chunkSourceFile(file,options)){
-      result.push(chunk);
+  const groups=collectSourceFiles(root,options)
+    .sort((a,b)=>Number(/\.(?:md|json|ya?ml)$/.test(a.path))-Number(/\.(?:md|json|ya?ml)$/.test(b.path)))
+    .map(file=>chunkSourceFile(file,options));
+  // Give each file a first chunk before taking additional chunks from long files.
+  for(let round=0;groups.some(group=>round<group.length);round++){
+    for(const group of groups){
+      if(group[round]) result.push(group[round]);
       if(result.length>=maxChunks)return result;
     }
   }

@@ -43,9 +43,6 @@
    NODE_ENV=production
    PORT=10000
    MONGODB_URI=<your-mongodb-atlas-connection-string>
-   GOOGLE_CLIENT_ID=<your-google-oauth-client-id>
-   GOOGLE_CLIENT_SECRET=<your-google-oauth-client-secret>
-   JWT_SECRET=<your-jwt-secret>
    GEMINI_API_KEY=<your-gemini-api-key>
    GROQ_API_KEY=<your-groq-api-key>
    GROQ_CHAT_MODEL=openai/gpt-oss-120b
@@ -126,9 +123,6 @@ CORS_ORIGIN=https://repodoc-frontend.vercel.app
 | `NODE_ENV` | Render | Set to `production` |
 | `PORT` | Render | Use `10000` (Render default) |
 | `MONGODB_URI` | Render | MongoDB Atlas connection string |
-| `GOOGLE_CLIENT_ID` | Render | Google OAuth client ID |
-| `GOOGLE_CLIENT_SECRET` | Render | Google OAuth client secret |
-| `JWT_SECRET` | Render | Random string for JWT signing |
 | `GEMINI_API_KEY` | Render | Gemini embeddings key |
 | `GROQ_API_KEY` | Render | Groq generation key (required for AI responses) |
 | `GROQ_CHAT_MODEL` | Render | Generation model (default: openai/gpt-oss-120b) |

@@ -39,3 +39,22 @@ test('source language is stored without MongoDB text-index language override',()
  assert.equal(result.content,'# Test');
  assert.equal(source.language,'md','original chunk must not be mutated');
 });
+
+test('default chunk cap is 120 for benchmark evidence coverage',()=>{
+ assert.equal(store.DEFAULT_MAX_CHUNKS,120);
+});
+test('embedding text includes path, language and symbol names',()=>{
+ const text=store.chunkEmbeddingText({path:'src/routes/chat.js',language:'js',
+  content:"router.post('/chat', handler);\nasync function streamAnswer() {}"});
+ assert.match(text,/File: src\/routes\/chat\.js/);
+ assert.match(text,/Language: js/);
+ assert.match(text,/POST \/chat/);
+ assert.match(text,/streamAnswer/);
+});
+test('hybrid ranking drops overlapping chunks from the same file',()=>{
+ const a={_id:'a',path:'a.js',startLine:1,endLine:45};
+ const overlap={_id:'b',path:'a.js',startLine:10,endLine:54};
+ const other={_id:'c',path:'b.js',startLine:1,endLine:40};
+ const out=store.mergeRanked([a,overlap,other],[],2);
+ assert.deepEqual(out.map(x=>x._id),['a','c']);
+});

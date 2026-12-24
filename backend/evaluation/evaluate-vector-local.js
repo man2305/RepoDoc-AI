@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const dataset = require('./questions.json');
 const {verifyDataset, coverage, metrics} = require('./evaluate');
 const {buildCodeChunks} = require('../src/utils/codeChunks');
-const {embedText, formatEvidence} = require('../src/services/codebaseStore');
+const {embedText, chunkEmbeddingText, formatEvidence, DEFAULT_MAX_CHUNKS} = require('../src/services/codebaseStore');
 const {ABSTAIN,citationRanges,validateAnswer} = require('../src/utils/citations');
 
 function cosine(a,b) {
@@ -15,13 +15,13 @@ function cosine(a,b) {
 
 async function run(repo) {
  verifyDataset(repo);
- const chunks=buildCodeChunks(repo,{maxChunks:Number(process.env.MAX_CODE_CHUNKS)||60,maxBytes:2*1024*1024});
+ const chunks=buildCodeChunks(repo,{maxChunks:Number(process.env.MAX_CODE_CHUNKS)||DEFAULT_MAX_CHUNKS,maxBytes:2*1024*1024});
  const vectors=[];
  let next=0;
  const workers=Array.from({length:3},async()=>{
   while(next<chunks.length){
    const i=next++,chunk=chunks[i];
-   vectors[i]=await embedText(chunk.path+'\n'+chunk.content,'RETRIEVAL_DOCUMENT');
+   vectors[i]=await embedText(chunkEmbeddingText(chunk),'RETRIEVAL_DOCUMENT');
   }
  });
  const outcomes=await Promise.allSettled(workers);

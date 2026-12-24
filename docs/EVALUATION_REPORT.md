@@ -37,8 +37,13 @@ index at all, **not** whether retrieval ranks it well.
 
 At the same cap, source evidence coverage rises by 5 spans (15.625 percentage
 points). One fewer file is represented because a dependency lockfile is excluded.
-The default 60-chunk cap is unchanged to avoid increasing API cost/latency without
-measurements; try 120 in a test environment and evaluate the trade-off.
+Update (2026-12-24): the default cap was raised from 60 to 120 based on this
+coverage measurement (46.875% to 87.5% of labelled evidence available), accepting
+higher embedding cost/latency. Chunk embeddings now also include file path,
+language and declared symbol names, and hybrid ranking drops near-duplicate
+overlapping chunks from the same file. Live hybrid Precision@5, Recall@5 and MRR
+at the new cap are still not measured; the table above remains the evidence for
+the change, not a retrieval-quality claim.
 
 ## Live evaluation (actual execution outcome)
 

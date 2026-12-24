@@ -358,14 +358,14 @@
     {
       "id": "Q22",
       "category": "functions",
-      "question": "How does change impact compare recent GitHub changes?",
-      "expectedAnswer": "Fetches the latest two commits, calls compare, maps changed files.",
+      "question": "What does the health endpoint return?",
+      "expectedAnswer": "Returns status ok with a timestamp and process uptime.",
       "evidence": [
         {
-          "path": "backend/src/routes/changeImpact.js",
-          "startLine": 51,
-          "endLine": 64,
-          "sha256": "662067f21073156b90272888d859a929e138383f6037d4287558e9de49b72ae4"
+          "path": "backend/src/routes/health.js",
+          "startLine": 12,
+          "endLine": 19,
+          "sha256": "f172683858b85e2f6a6ed7e341fe302752e38bba1c409923d3fb65908c05de8f"
         }
       ]
     },

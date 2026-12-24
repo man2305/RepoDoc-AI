@@ -9,6 +9,9 @@ const WORKSPACES='repodoc_workspaces';
 const INDEX_NAME=process.env.VECTOR_INDEX_NAME||'repodoc_code_vector';
 const EMBEDDING_MODEL=process.env.EMBEDDING_MODEL||'gemini-embedding-001';
 const DIMENSIONS=768;
+// Raised from 60: on the 25-question benchmark, labelled-evidence coverage
+// rose from 46.875% (cap 60) to 87.5% (cap 120). See docs/EVALUATION_REPORT.md.
+const DEFAULT_MAX_CHUNKS=120;
 const TTL_MS=24*60*60*1000;
 let connPromise;
 
@@ -65,10 +68,26 @@ function toStoredChunk(chunk, workspaceId, embedding, expiresAt){
  return {...metadata,fileLanguage,workspaceId,embedding,expiresAt};
 }
 
+// Embed path, language and declared symbol names alongside the code, so a
+// question naming a function or route matches its chunk more strongly.
+function chunkEmbeddingText(chunk){
+ const symbols=new Set();
+ const pattern=/\b(?:function|class|interface|def)\s+([A-Za-z_$][\w$]*)|\b(?:const|let)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?\(|\b(?:app|router)\.(get|post|put|patch|delete)\s*\(\s*['"]([^'"]+)['"]/g;
+ for(const match of chunk.content.matchAll(pattern)){
+  const symbol=match[1]||match[2]||(match[3]&&match[4]?match[3].toUpperCase()+' '+match[4]:null);
+  if(symbol)symbols.add(symbol);
+  if(symbols.size>=12)break;
+ }
+ const header=['File: '+chunk.path];
+ if(chunk.language)header.push('Language: '+chunk.language);
+ if(symbols.size)header.push('Symbols: '+Array.from(symbols).join(', '));
+ return header.join('\n')+'\n'+chunk.content;
+}
+
 async function indexRepository(projectPath,sourceUrl=null){
  if(!enabled())return {status:'disabled',message:'Configure MongoDB Atlas and Gemini embeddings to enable codebase Q&A'};
  const {chunks,workspaces}=await collections();
- const sourceChunks=buildCodeChunks(projectPath,{maxChunks:Number(process.env.MAX_CODE_CHUNKS)||60,maxBytes:2*1024*1024});
+ const sourceChunks=buildCodeChunks(projectPath,{maxChunks:Number(process.env.MAX_CODE_CHUNKS)||DEFAULT_MAX_CHUNKS,maxBytes:2*1024*1024});
  if(!sourceChunks.length)return {status:'empty',message:'No supported source files found'};
  const workspaceId=crypto.randomUUID();
  const accessKey=crypto.randomBytes(32).toString('hex');
@@ -81,7 +100,7 @@ async function indexRepository(projectPath,sourceUrl=null){
    while(next<sourceChunks.length){
     const index=next++;
     const chunk=sourceChunks[index];
-    const embedding=await embedText(chunk.path+'\n'+chunk.content);
+    const embedding=await embedText(chunkEmbeddingText(chunk));
     await chunks.insertOne(toStoredChunk(chunk,workspaceId,embedding,expiresAt));
    }
   });
@@ -119,7 +138,19 @@ function mergeRanked(vectorResults,keywordResults,limit=6){
    scores.set(id,existing);
   });
  }
- return Array.from(scores.values()).sort((a,b)=>b.score-a.score).slice(0,limit).map(x=>x.document);
+ const ranked=Array.from(scores.values()).sort((a,b)=>b.score-a.score).map(x=>x.document);
+ // Drop chunks that mostly repeat an already-kept chunk from the same file,
+ // so the limited evidence slots cover more distinct code.
+ const kept=[];
+ for(const document of ranked){
+  const duplicate=kept.some(other=>other.path===document.path
+   && Number.isFinite(other.startLine)&&Number.isFinite(document.startLine)
+   && Math.min(other.endLine,document.endLine)-Math.max(other.startLine,document.startLine)+1
+      > Math.min(other.endLine-other.startLine,document.endLine-document.startLine)/2);
+  if(!duplicate)kept.push(document);
+  if(kept.length>=limit)break;
+ }
+ return kept;
 }
 function formatEvidence(rows){
  const fileContext={};
@@ -176,4 +207,4 @@ async function verifyConnectivity(){
   return true;
 }
 
-module.exports={authorizeWorkspace,enabled,embedText,indexRepository,retrieveContext,mergeRanked,formatEvidence,verifyConnectivity,toStoredChunk};
+module.exports={authorizeWorkspace,enabled,embedText,chunkEmbeddingText,indexRepository,retrieveContext,mergeRanked,formatEvidence,verifyConnectivity,toStoredChunk,DEFAULT_MAX_CHUNKS};

@@ -9,8 +9,7 @@ RepoDoc-AI analyzes a GitHub repository or uploaded ZIP, generates project docum
 - **Codebase Q&A** using Gemini embeddings and MongoDB Atlas Vector Search.
 - **Hybrid retrieval** combining vector similarity with text search.
 - Server-side repository indexing with short-lived workspace access credentials.
-- **Documentation impact suggestions** for changes between a public repository's two latest commits.
-- SSE-based progress and AI responses; automated Node tests and frontend-build CI.
+- WebSocket analysis progress and SSE-streamed AI chat responses; automated Node tests and frontend-build CI.
 
 ## Architecture
 
@@ -60,7 +59,6 @@ flowchart TD
 - This is a portfolio-grade demonstration, not a fully multi-tenant SaaS. Source workspace access is guarded by temporary bearer-style credentials, **not** end-user authentication.
 - Source chunks sent to the embedding model should not contain private secrets. Review the repository before upload. Do not use this demo with sensitive private code.
 - Indexing is capped for cost and latency; large repositories may be partially covered.
-- Documentation impact is heuristic: review Git changes and proposed documentation updates rather than applying them automatically.
 - LLM answers may be inaccurate even with retrieved references; the application displays retrieved source ranges, not formal proof of every statement.
 - API keys and database connection credentials belong in environment variables, never in Git.
 
@@ -77,7 +75,6 @@ cd ../frontend && npm run build
 - `backend/src/services/codebaseStore.js` — embeddings, Atlas indexing, retrieval
 - `backend/src/routes/analyze.js` — ingestion and documentation generation
 - `backend/src/routes/chat.js` — codebase Q&A and SSE output
-- `backend/src/routes/changeImpact.js` — change-impact suggestions
 - `backend/python-service/prompts.py` — grounded-answer prompt
 - `frontend/src/App.jsx` — frontend integration
 

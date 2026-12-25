@@ -1,5 +1,4 @@
-import { useState, useCallback, useEffect, useRef } from 'react'
-import { useDropzone } from 'react-dropzone'
+import { useState, useEffect, useRef } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import './App.css'
@@ -39,23 +38,6 @@ const MoonIcon = () => (
   </svg>
 )
 
-const UploadIcon = () => (
-  <svg className="dropzone-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-    <polyline points="17 8 12 3 7 8" />
-    <line x1="12" y1="3" x2="12" y2="15" />
-  </svg>
-)
-
-const FileIcon = () => (
-  <svg className="file-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-    <polyline points="14 2 14 8 20 8" />
-    <line x1="16" y1="13" x2="8" y2="13" />
-    <line x1="16" y1="17" x2="8" y2="17" />
-  </svg>
-)
-
 const DownloadIcon = () => (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -90,9 +72,7 @@ function loadSavedReadme() {
 }
 
 function App() {
-  const [mode, setMode] = useState('url')
   const [githubUrl, setGithubUrl] = useState('')
-  const [zipFile, setZipFile] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
   const saved = loadSavedReadme()
@@ -144,23 +124,6 @@ function App() {
     setTheme(prev => prev === 'light' ? 'dark' : 'light')
   }
 
-  const onDrop = useCallback((acceptedFiles) => {
-    if (acceptedFiles.length > 0) {
-      setZipFile(acceptedFiles[0])
-      setError(null)
-    }
-  }, [])
-
-  const { getRootProps, getInputProps, isDragActive } = useDropzone({
-    onDrop,
-    accept: {
-      'application/zip': ['.zip'],
-      'application/x-zip-compressed': ['.zip']
-    },
-    maxFiles: 1,
-    maxSize: 50 * 1024 * 1024
-  })
-
   const handleSubmit = async (e) => {
     e.preventDefault()
     setError(null)
@@ -191,31 +154,15 @@ function App() {
     }
 
     try {
-      let response
-      if (mode === 'url') {
-        if (!githubUrl.trim()) {
-          throw new Error('Please enter a GitHub URL')
-        }
-        response = await fetch(`${API_BASE}/api/analyze`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ githubUrl: githubUrl.trim(), jobId }),
-          signal: controller.signal
-        })
-      } else {
-        if (!zipFile) {
-          throw new Error('Please select a ZIP file')
-        }
-        setProgress('Uploading ZIP file...')
-        const formData = new FormData()
-        formData.append('repo', zipFile)
-        formData.append('jobId', jobId)
-        response = await fetch(`${API_BASE}/api/analyze`, {
-          method: 'POST',
-          body: formData,
-          signal: controller.signal
-        })
+      if (!githubUrl.trim()) {
+        throw new Error('Please enter a GitHub URL')
       }
+      const response = await fetch(`${API_BASE}/api/analyze`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ githubUrl: githubUrl.trim(), jobId }),
+        signal: controller.signal
+      })
 
       clearTimeout(timeoutId)
 
@@ -265,7 +212,6 @@ function App() {
 
   const handleReset = () => {
     setGithubUrl('')
-    setZipFile(null)
     setError(null)
     setResult(null)
     setProgress('')
@@ -443,73 +389,25 @@ function App() {
 
       <section className="hero">
         <h1>Generate README Documentation</h1>
-        <p>AI-powered documentation generation from any GitHub repository or codebase.</p>
+        <p>AI-powered documentation generation from a public GitHub repository.</p>
       </section>
 
       <main className={`main ${result ? 'main-result' : ''}`}>
         {!result ? (
           <form onSubmit={handleSubmit} className="input-form">
-            <div className="mode-toggle">
-              <button
-                type="button"
-                className={`mode-btn ${mode === 'url' ? 'active' : ''}`}
-                onClick={() => setMode('url')}
-              >
-                GitHub URL
-              </button>
-              <button
-                type="button"
-                className={`mode-btn ${mode === 'zip' ? 'active' : ''}`}
-                onClick={() => setMode('zip')}
-              >
-                Upload ZIP
-              </button>
+            <div className="input-group">
+              <label htmlFor="github-url" className="input-label">Public GitHub repository URL</label>
+              <input
+                id="github-url"
+                type="url"
+                value={githubUrl}
+                onChange={(e) => setGithubUrl(e.target.value)}
+                placeholder="https://github.com/owner/repo"
+                className="url-input"
+                disabled={loading}
+                required
+              />
             </div>
-
-            {mode === 'url' ? (
-              <div className="input-group">
-                <input
-                  type="text"
-                  value={githubUrl}
-                  onChange={(e) => setGithubUrl(e.target.value)}
-                  placeholder="https://github.com/owner/repo"
-                  className="url-input"
-                  disabled={loading}
-                />
-              </div>
-            ) : (
-              <div
-                {...getRootProps()}
-                className={`dropzone ${isDragActive ? 'active' : ''} ${zipFile ? 'has-file' : ''}`}
-              >
-                <input {...getInputProps()} />
-                {zipFile ? (
-                  <div className="file-info">
-                    <FileIcon />
-                    <div>
-                      <div className="file-name">{zipFile.name}</div>
-                      <div className="file-size">{(zipFile.size / 1024 / 1024).toFixed(2)} MB</div>
-                    </div>
-                    <button
-                      type="button"
-                      className="remove-file"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        setZipFile(null)
-                      }}
-                    >
-                      &times;
-                    </button>
-                  </div>
-                ) : (
-                  <div className="dropzone-content">
-                    <UploadIcon />
-                    <p className="dropzone-text">Drag & drop a ZIP file here, or click to select</p>
-                    <p className="dropzone-hint">Maximum file size: 50 MB</p>
-                  </div>
-                )}
-              </div>
-            )}
 
             {error && (
               <div className="error-message">
@@ -534,7 +432,7 @@ function App() {
             <button
               type="submit"
               className="submit-btn"
-              disabled={loading || (mode === 'url' && !githubUrl.trim()) || (mode === 'zip' && !zipFile)}
+              disabled={loading || !githubUrl.trim()}
             >
               {loading ? (
                 <>

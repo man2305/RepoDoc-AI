@@ -22,5 +22,3 @@ services:
         value: openai/gpt-oss-120b
       - key: CORS_ORIGIN
         sync: false
-      - key: MAX_UPLOAD_SIZE_MB
-        value: 50

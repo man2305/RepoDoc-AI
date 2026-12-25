@@ -47,7 +47,6 @@
    GROQ_API_KEY=<your-groq-api-key>
    GROQ_CHAT_MODEL=openai/gpt-oss-120b
    CORS_ORIGIN=<your-vercel-frontend-url>
-   MAX_UPLOAD_SIZE_MB=50
    ```
 
 4. **Deploy**
@@ -127,7 +126,6 @@ CORS_ORIGIN=https://repodoc-frontend.vercel.app
 | `GROQ_API_KEY` | Render | Groq generation key (required for AI responses) |
 | `GROQ_CHAT_MODEL` | Render | Generation model (default: openai/gpt-oss-120b) |
 | `CORS_ORIGIN` | Render | Frontend URL for CORS |
-| `MAX_UPLOAD_SIZE_MB` | Render | Max ZIP upload size (default: 50) |
 | `VITE_API_URL` | Vercel | Backend API URL |
 
 ---

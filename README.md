@@ -1,10 +1,10 @@
 # RepoDoc-AI — Repository Intelligence & Documentation
 
-RepoDoc-AI analyzes GitHub repositories and ZIP uploads, generates project documentation, and answers questions about indexed source code with file and line references.
+RepoDoc-AI analyzes public GitHub repositories, generates project documentation, and answers questions about indexed source code with file and line references.
 
 ## Features
 
-- Repository ingestion from GitHub or ZIP, with tech stack, folder structure, API route and environment-variable detection.
+- Repository ingestion from public GitHub repositories, with tech stack, folder structure, API route and environment-variable detection.
 - One AI-generated README with a factual static fallback, manual editing, download and GitHub pull-request export.
 - Codebase Q&A using Gemini embeddings, MongoDB Atlas Vector Search and keyword search.
 - Hybrid retrieval using reciprocal rank fusion, bounded exact-identifier boosts and overlapping-chunk deduplication.
@@ -74,7 +74,7 @@ for the trade-offs.
 ## Limits and security
 
 - Portfolio demo, not a production multi-tenant service. Workspace access uses short-lived bearer credentials, not end-user authentication.
-- Regex secret redaction and prompt separation are best effort. Never upload sensitive private code to an untrusted deployment.
+- Regex secret redaction and prompt separation are best effort. Never submit sensitive private code to an untrusted deployment.
 - Source chunks are capped for cost/latency. Very large repositories and individual long lines can be partially indexed.
 - A valid citation is not proof of answer correctness. Groundedness requires independent review.
 - Use a dedicated Atlas test database for live evaluation. Keep production deployment on the validated branch.

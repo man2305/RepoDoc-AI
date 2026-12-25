@@ -1,45 +1,12 @@
 /**
  * Analyze Routes
- * POST /api/analyze — accepts GitHub URL or ZIP upload for full documentation generation
+ * POST /api/analyze — accepts a GitHub URL for full documentation generation
  */
 
 const express = require('express');
-const multer = require('multer');
-const fs = require('fs');
 const { body, validationResult } = require('express-validator');
-const path = require('path');
 
 const router = express.Router();
-
-const MAX_SIZE_MB = parseInt(process.env.MAX_UPLOAD_SIZE_MB) || 50;
-const MAX_SIZE_BYTES = MAX_SIZE_MB * 1024 * 1024;
-
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    cb(null, path.join(__dirname, '../../temp/uploads'));
-  },
-  filename: (req, file, cb) => {
-    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
-    cb(null, uniqueSuffix + '-' + file.originalname);
-  }
-});
-
-const fileFilter = (req, file, cb) => {
-  if (file.mimetype === 'application/zip' ||
-      file.mimetype === 'application/x-zip-compressed' ||
-      file.mimetype === 'application/octet-stream' ||
-      file.originalname.endsWith('.zip')) {
-    cb(null, true);
-  } else {
-    cb(new Error('Only ZIP files are allowed'), false);
-  }
-};
-
-const upload = multer({
-  storage,
-  fileFilter,
-  limits: { fileSize: MAX_SIZE_BYTES }
-});
 
 /**
  * Validates a GitHub URL format
@@ -61,41 +28,23 @@ function isValidGitHubUrl(url) {
 
 /**
  * POST /api/analyze
- * Accepts JSON body with { githubUrl } or multipart form with ZIP file
+ * Accepts JSON body with { githubUrl }
  * Runs full analysis pipeline and returns generated README
  */
 router.post('/analyze',
   (req, res, next) => {
-    if (req.headers['content-type']?.includes('multipart/form-data')) {
-      upload.single('repo')(req, res, (err) => {
-        if (err) {
-          if (err instanceof multer.MulterError) {
-            if (err.code === 'LIMIT_FILE_SIZE') {
-              return res.status(413).json({
-                error: 'File too large',
-                message: `Maximum file size is ${process.env.MAX_UPLOAD_SIZE_MB || 50}MB`
-              });
-            }
-            return res.status(400).json({
-              error: 'Upload error',
-              message: err.message
-            });
-          }
-          return res.status(400).json({
-            error: 'Invalid file',
-            message: err.message
-          });
-        }
-        next();
+    if (!req.is('application/json')) {
+      return res.status(415).json({
+        error: 'Unsupported content type',
+        message: 'Send a GitHub repository URL in a JSON body'
       });
-    } else {
-      next();
     }
+    next();
   },
   [
     body('githubUrl')
-      .optional()
       .isString()
+      .bail()
       .trim()
       .notEmpty()
       .withMessage('githubUrl must be a non-empty string')
@@ -111,7 +60,7 @@ router.post('/analyze',
 
     const { runAnalysis } = require('../utils/analysisPipeline');
     const { generateReadme } = require('../utils/readmeGenerator');
-    const { downloadRepo, extractZip, cleanupTempDir } = require('../utils/repoProcessor');
+    const { downloadRepo, cleanupTempDir } = require('../utils/repoProcessor');
     const { emitProgress, emitStatus } = require('../utils/progressEvents');
     const { enabled: vectorEnabled, indexRepository } = require('../services/codebaseStore');
 
@@ -121,38 +70,18 @@ router.post('/analyze',
     };
 
     let projectPath = null;
-    let isTempDir = false;
 
     try {
-      // Determine input source
-      if (req.file) {
-        // ZIP upload
-        onProgress('Extracting ZIP archive...', 3);
-        const extracted = extractZip(req.file.path);
-        projectPath = extracted.path;
-        isTempDir = true;
-
-        // Clean up uploaded ZIP
-        try { fs.unlinkSync(req.file.path); } catch {}
-      } else if (req.body.githubUrl) {
-        // GitHub URL
-        if (!isValidGitHubUrl(req.body.githubUrl)) {
-          return res.status(400).json({
-            error: 'Invalid URL',
-            message: 'Must be a valid GitHub repository URL (e.g., https://github.com/owner/repo)'
-          });
-        }
-
-        onProgress('Cloning repository...', 2);
-        const cloned = await downloadRepo(req.body.githubUrl);
-        projectPath = cloned.path;
-        isTempDir = true;
-      } else {
+      if (!isValidGitHubUrl(req.body.githubUrl)) {
         return res.status(400).json({
-          error: 'Missing input',
-          message: 'Provide either githubUrl in JSON body or upload a ZIP file'
+          error: 'Invalid URL',
+          message: 'Must be a valid GitHub repository URL (e.g., https://github.com/owner/repo)'
         });
       }
+
+      onProgress('Cloning repository...', 2);
+      const cloned = await downloadRepo(req.body.githubUrl);
+      projectPath = cloned.path;
 
       // Run analysis
       const analysis = await runAnalysis(projectPath, { onProgress });
@@ -168,7 +97,7 @@ router.post('/analyze',
       if (vectorEnabled()) {
         try {
           onProgress('Indexing source code for semantic search...', 95);
-          codebase = await indexRepository(projectPath, req.body.githubUrl || null);
+          codebase = await indexRepository(projectPath, req.body.githubUrl);
         } catch (indexError) {
           console.error('Codebase indexing failed');
           indexingWarning = 'Codebase search unavailable; README generation succeeded.';
@@ -205,7 +134,7 @@ router.post('/analyze',
       });
     } finally {
       // Always clean up temp directory
-      if (isTempDir && projectPath) {
+      if (projectPath) {
         cleanupTempDir(projectPath);
       }
     }

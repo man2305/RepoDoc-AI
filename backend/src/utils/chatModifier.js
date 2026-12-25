@@ -1,5 +1,3 @@
-const PYTHON_SERVICE_URL = process.env.PYTHON_SERVICE_URL || 'http://127.0.0.1:3002';
-
 function detectIntent(instruction) {
   const lower = instruction.toLowerCase();
   const endsWithQuestion = /\?\s*$/.test(instruction.trim());
@@ -135,86 +133,7 @@ function isSectionDeletion(instruction) {
   return !CONTENT_EDIT_HINT.test(instruction);
 }
 
-async function callPythonModify(readme, instruction, intent, mode, fileContext) {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 120000);
-
-  try {
-    const response = await fetch(`${PYTHON_SERVICE_URL}/api/llm/chat-stream`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ readme, instruction, intent, mode, fileContext }),
-      signal: controller.signal,
-    });
-
-    clearTimeout(timeout);
-
-    if (!response.ok) {
-      const err = await response.json().catch(() => ({}));
-      throw new Error(err.error || `Python service error: ${response.status}`);
-    }
-
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = '';
-    let content = '';
-    let respType = 'answer';
-
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-
-      buffer += decoder.decode(value, { stream: true });
-      let idx;
-      while ((idx = buffer.indexOf('\n\n')) !== -1) {
-        const event = buffer.slice(0, idx);
-        buffer = buffer.slice(idx + 2);
-        const line = event.trim();
-        if (!line.startsWith('data:')) continue;
-        const payload = line.slice(5).trim();
-        if (payload === '[DONE]') continue;
-        try {
-          const data = JSON.parse(payload);
-          if (data.type) respType = data.type;
-          if (data.token) content += data.token;
-          if (data.error) throw new Error(data.error);
-        } catch {}
-      }
-    }
-
-    return { type: respType, content };
-  } catch (err) {
-    clearTimeout(timeout);
-    throw err;
-  }
-}
-
-async function modifyReadme(readme, instruction, context = {}) {
-  const intent = detectIntent(instruction);
-  const mode = 'full';
-  const fileContext = context.fileContext || {};
-
-  try {
-    const result = await callPythonModify(readme, instruction, intent, mode, fileContext);
-    return { type: result.type, content: result.content };
-  } catch (err) {
-    console.error('Python LLM error:', err.message);
-
-    if (err.name === 'AbortError') {
-      return { type: 'answer', content: 'Response took too much time. Try again later.' };
-    }
-    if (err.message.includes('quota') || err.message.includes('429') || err.message.includes('quota exhausted')) {
-      return { type: 'answer', content: 'AI quota exhausted. Try again later.' };
-    }
-    if (err.cause?.code === 'ECONNREFUSED' || err.message.includes('ECONNREFUSED') || err.message.includes('fetch failed')) {
-      return { type: 'answer', content: 'AI service is not available. The Python LLM service failed to start on the server.' };
-    }
-    return { type: 'answer', content: `AI service error: ${err.message}` };
-  }
-}
-
 module.exports = {
-  modifyReadme,
   detectIntent,
   splitSections,
   findTargetSection,

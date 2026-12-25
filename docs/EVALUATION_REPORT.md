@@ -222,3 +222,41 @@ assess live model behavior; they cannot prove that all attacks fail. The
 citation guard checks references, not semantic truth. The baseline and revised
 live retrieval scores are not available, and Groq quality cannot yet be
 compared to the prior provider. No deployment was performed.
+
+## 2026-12-25 offline rerun (current chunker)
+
+On the frozen dataset checkout, all 32 evidence spans matched their SHA-256
+source-file hashes. The current chunker was rerun with the same 2 MiB input
+limit. Dependency lockfiles were omitted from the local checkout; the chunker
+excludes them by design.
+
+| Current chunker cap | Chunks | Files | Labelled evidence available |
+| --- | ---: | ---: | ---: |
+| 60 | 60 | 46 | 19/32 (59.375%) |
+| 120 | 120 | 46 | 32/32 (100%) |
+| 180 | 159 | 46 | 32/32 (100%) |
+
+The current 120-chunk configuration has 40.625 percentage points higher
+labelled evidence coverage than the same chunker capped at 60. These numbers
+are indexing coverage only, not Recall@5, correctness, or groundedness.
+No live Atlas, Gemini, or Groq credentials were available for this rerun.
+Thirteen dependency-free JavaScript tests passed; the full integration suite
+was not run.
+
+Reproduce without credentials, from the backend directory:
+
+```bash
+node evaluation/evaluate.js ../../repodoc-eval-source --offline
+MAX_CODE_CHUNKS=60 node evaluation/evaluate.js ../../repodoc-eval-source --offline
+```
+
+For future live evaluation, the Express-based runner accepts
+`--max-groq-calls=25` (default 25; range 0–100) and records attempted
+generation requests, including failures. Each chat request can cause at most
+one Groq call with the current implementation. The cap is per run, not an
+account-wide quota. Stop and diagnose failures before spending spare calls.
+Suggested 100-call campaign: 25 baseline, 25 after fixes, 15 newly labelled
+holdout questions, 10 security/smoke checks, 25 reserve. Retrieval-only
+experiments do not consume Groq calls but use separate Gemini/Atlas resources.
+Evaluate answer correctness and grounding manually against the source,
+including failed requests in end-to-end accuracy, and publish denominators.

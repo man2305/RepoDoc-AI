@@ -2,10 +2,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-require('dotenv').config({path:path.join(__dirname,'../.env')});
 const dataset = require('./questions.json');
-const {buildCodeChunks} = require('../src/utils/codeChunks');
-const store = require('../src/services/codebaseStore');
+const {buildCodeChunks,DEFAULT_MAX_CHUNKS} = require('../src/utils/codeChunks');
 const {ABSTAIN,citationRanges,validateAnswer} = require('../src/utils/citations');
 
 function matches(source,target){
@@ -64,11 +62,20 @@ async function chat(url,workspace,question){
  return {answer,sources,retrievalMode};
 }
 
+function maxGroqCalls(args){
+ const arg=args.find(x=>x.startsWith('--max-groq-calls='));
+ const value=arg===undefined?25:Number(arg.slice('--max-groq-calls='.length));
+ if(arg!==undefined&&!/^(?:0|[1-9]\d*)$/.test(arg.slice('--max-groq-calls='.length))||!Number.isInteger(value)||value<0||value>100)throw Error('Groq budget must be an integer from 0 to 100');
+ return value;
+}
+
 async function run(){
  const repo=process.argv[2];
  if(!repo)throw Error('Usage: node evaluation/evaluate.js <frozen source checkout> [--chat-url=http://127.0.0.1:3001]');
  verifyDataset(repo);
- const cap=Number(process.env.MAX_CODE_CHUNKS)||60;
+ const offline=process.argv.includes('--offline');
+ if(!offline)require('dotenv').config({path:path.join(__dirname,'../.env')});
+ const cap=Number(process.env.MAX_CODE_CHUNKS)||DEFAULT_MAX_CHUNKS;
  const report={
   sourceCommit:dataset.sourceCommit,
   datasetSize:dataset.questions.length,
@@ -76,6 +83,13 @@ async function run(){
   ingestionCoverage:coverage(buildCodeChunks(repo,{maxChunks:cap})),
   retrievalMetrics:null, answerQuality:null, status:'blocked',
  };
+ if(offline){
+  report.status='completed';report.method='offline indexing coverage only';report.groqRequestsAttempted=0;
+  console.log(JSON.stringify(report,null,2));return;
+ }
+ const store=require('../src/services/codebaseStore');
+ const budget=maxGroqCalls(process.argv);
+ report.groqRequestBudget=budget;report.groqRequestsAttempted=0;
  const missing=['MONGODB_URI','GEMINI_API_KEY'].filter(key=>!process.env[key]);
  const chatUrl=process.argv.find(arg=>arg.startsWith('--chat-url='))?.slice(11);
  if(chatUrl && !process.env.GROQ_API_KEY)missing.push('GROQ_API_KEY');
@@ -98,7 +112,11 @@ async function run(){
  const results=[];
  for(const q of dataset.questions){
   const start=Date.now();
+  if(chatUrl&&report.groqRequestsAttempted>=budget){
+   results.push({id:q.id,error:'Groq request budget exhausted'});continue;
+  }
   try{
+   if(chatUrl)report.groqRequestsAttempted++;
    const result=chatUrl?await chat(chatUrl,workspace,q.question):await store.retrieveContext(workspace.id,workspace.accessKey,q.question);
    const scored=metrics(result.sources,q.evidence);
    const citations=result.answer!==undefined?{
@@ -124,5 +142,5 @@ async function run(){
  if(report.status!=='completed')process.exitCode=2;
 }
 
-if(require.main===module)run().catch(()=>{console.log(JSON.stringify({status:'blocked',reason:'Live evaluation failed. Check source snapshot, test Atlas index and provider configuration.',retrievalMetrics:null,answerQuality:null}));process.exitCode=2;}).finally(()=>require('mongoose').disconnect());
-module.exports={matches,metrics,coverage,verifyDataset};
+if(require.main===module)run().catch(()=>{console.log(JSON.stringify({status:'blocked',reason:'Live evaluation failed. Check source snapshot, test Atlas index and provider configuration.',retrievalMetrics:null,answerQuality:null}));process.exitCode=2;}).finally(()=>{if(!process.argv.includes('--offline'))return require('mongoose').disconnect();});
+module.exports={matches,metrics,coverage,verifyDataset,maxGroqCalls};

@@ -12,7 +12,6 @@ const { detectApiRoutes } = require('./apiRouteDetector');
 const { detectEnvVariables } = require('./envDetector');
 const { getFolderTree, isExcluded } = require('./repoProcessor');
 const {
-  enrichRoutes,
   runAllAnalyses,
   guessRoutePurpose,
 } = require('./llmClient');

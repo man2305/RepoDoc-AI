@@ -1,7 +1,7 @@
 'use strict';
 const mongoose=require('mongoose');
 const crypto=require('node:crypto');
-const {buildCodeChunks}=require('../utils/codeChunks');
+const {buildCodeChunks,DEFAULT_MAX_CHUNKS}=require('../utils/codeChunks');
 const {redactSecrets}=require('../utils/secretRedaction');
 
 const COLLECTION='repodoc_code_chunks';
@@ -11,7 +11,6 @@ const EMBEDDING_MODEL=process.env.EMBEDDING_MODEL||'gemini-embedding-001';
 const DIMENSIONS=768;
 // Raised from 60: on the 25-question benchmark, labelled-evidence coverage
 // rose from 46.875% (cap 60) to 87.5% (cap 120). See docs/EVALUATION_REPORT.md.
-const DEFAULT_MAX_CHUNKS=120;
 const TTL_MS=24*60*60*1000;
 let connPromise;
 

@@ -16,3 +16,10 @@ test('local diagnostic cosine ranks identical and opposite vectors correctly',()
  assert.equal(cosine([1,0],[-1,0]),-1);
  assert.equal(cosine([0,0],[1,0]),-1);
 });
+test('Groq request budget defaults to 25 and rejects invalid caps',()=>{
+ const {maxGroqCalls}=require('../evaluation/evaluate');
+ assert.equal(maxGroqCalls([]),25);
+ assert.equal(maxGroqCalls(['--max-groq-calls=0']),0);
+ assert.equal(maxGroqCalls(['--max-groq-calls=100']),100);
+ for(const value of ['101','-1','1.5','invalid',''])assert.throws(()=>maxGroqCalls(['--max-groq-calls='+value]));
+});

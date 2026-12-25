@@ -7,38 +7,6 @@ const {redactData} = require('./secretRedaction');
 const PYTHON_SERVICE_URL = process.env.PYTHON_SERVICE_URL || 'http://127.0.0.1:3002';
 
 /**
- * Build a rich context string from all available source files
- */
-function buildRichContext(context) {
-  const parts = [];
-
-  if (context.configFiles['package.json']) {
-    try {
-      const pkg = JSON.parse(context.configFiles['package.json']);
-      parts.push(`package.json: name=${pkg.name}, description="${pkg.description || 'none'}", scripts=${JSON.stringify(pkg.scripts || {})}`);
-    } catch {}
-  }
-  if (context.configFiles['README.md']) {
-    parts.push(`Existing README:\n${context.configFiles['README.md'].substring(0, 4000)}`);
-  }
-  if (context.configFiles['.env.example']) {
-    parts.push(`.env.example:\n${context.configFiles['.env.example'].substring(0, 2000)}`);
-  }
-
-  for (const f of context.routeFiles) {
-    parts.push(`[ROUTE] ${f.path}:\n${f.content.substring(0, 3000)}`);
-  }
-  for (const f of context.modelFiles) {
-    parts.push(`[MODEL] ${f.path}:\n${f.content.substring(0, 2500)}`);
-  }
-  for (const f of context.sourceFiles.slice(0, 15)) {
-    parts.push(`[SOURCE] ${f.path}:\n${f.content.substring(0, 2000)}`);
-  }
-
-  return parts.join('\n\n---\n\n');
-}
-
-/**
  * Call Python service for a section generation
  */
 async function callPythonGenerate(section, context, techStack) {
@@ -50,39 +18,6 @@ async function callPythonGenerate(section, context, techStack) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(redactData({ section, context, techStack })),
-      signal: controller.signal,
-    });
-
-    clearTimeout(timeout);
-
-    if (response.status === 429) {
-      throw new Error('LLM quota exceeded');
-    }
-    if (!response.ok) {
-      const err = await response.json().catch(() => ({}));
-      throw new Error(err.error || `Python service error: ${response.status}`);
-    }
-
-    const data = await response.json();
-    return data.result;
-  } catch (err) {
-    clearTimeout(timeout);
-    throw err;
-  }
-}
-
-/**
- * Call Python service for route enrichment
- */
-async function callPythonEnrichRoutes(routes, context) {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 30000);
-
-  try {
-    const response = await fetch(`${PYTHON_SERVICE_URL}/api/llm/enrich-routes`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(redactData({ routes, context })),
       signal: controller.signal,
     });
 
@@ -118,27 +53,6 @@ async function generateFeatures(context, techStack) {
 
 async function generateUsage(context, techStack) {
   return callPythonGenerate('usage', context, techStack);
-}
-
-async function generateImprovements(context, techStack) {
-  return callPythonGenerate('improvements', context, techStack);
-}
-
-async function generateArchitecture(context, techStack) {
-  return callPythonGenerate('architecture', context, techStack);
-}
-
-async function enrichRoutes(routes, context) {
-  if (routes.length === 0) return routes;
-  try {
-    return await callPythonEnrichRoutes(routes, context);
-  } catch (err) {
-    console.error('Enrich routes failed, using fallback:', err.message);
-    return routes.map(r => ({
-      ...r,
-      purpose: guessRoutePurpose(r.endpoint),
-    }));
-  }
 }
 
 /**
@@ -226,24 +140,10 @@ async function runAllAnalyses(context, techStack) {
   };
 }
 
-function extractScripts(packageJsonStr) {
-  try {
-    const pkg = JSON.parse(packageJsonStr);
-    return JSON.stringify(pkg.scripts || {}, null, 2);
-  } catch {
-    return '';
-  }
-}
-
 module.exports = {
-  buildRichContext,
   generateOverview,
   generateFeatures,
-  enrichRoutes,
   generateUsage,
-  generateImprovements,
-  generateArchitecture,
   runAllAnalyses,
   guessRoutePurpose,
-  extractScripts,
 };

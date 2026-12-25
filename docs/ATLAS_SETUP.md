@@ -15,14 +15,14 @@ This project uses the **existing MongoDB Atlas cluster** for code embeddings. Ve
 }
 \`\`\`
 
-4. Start the Node/Express backend as before. The backend connects to MongoDB on demand. Upload a ZIP or submit a GitHub URL.
+4. Start the Node/Express backend as before. The backend connects to MongoDB on demand. Submit a public GitHub repository URL.
 5. When indexing completes, the API response includes a short-lived \`codebase\` object with \`id\`, \`accessKey\`, and \`chunkCount\`. The frontend sends these opaque credentials for source retrieval. Tokens are stored only as SHA-256 digests server-side; repository indexes automatically expire in 24 hours.
 6. Ask: “Where is authentication implemented?” Results will include retrieved file paths and line ranges.
 
 ## Notes
 
 - Atlas indexing requires a tier/configuration that supports Vector Search; index readiness may take some time.
-- This is a minimal demo-ready integration. It is **not a replacement for full user authentication or tenant authorization**. Do not upload private repositories or secrets to an untrusted public deployment.
+- This is a minimal demo-ready integration. It is **not a replacement for full user authentication or tenant authorization**. Do not submit private repositories or secrets to an untrusted public deployment.
 - Source files are sent to the configured embedding provider; ensure you have permission to process them.
-- Maximum 60 chunks by default; large repositories may be partially indexed. Increase \`MAX_CODE_CHUNKS\` cautiously.
+- Maximum 120 chunks by default; large repositories may be partially indexed. Increase \`MAX_CODE_CHUNKS\` cautiously.
 - No embeddings are stored in GitHub. Actual integration tests require your Atlas credentials and Gemini API key in a trusted environment.

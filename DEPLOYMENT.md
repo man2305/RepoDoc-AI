@@ -27,7 +27,7 @@
    - **Runtime:** Node
    - **Build Command:**
      ```
-     npm install
+     npm ci
      ```
    - **Start Command:**
      ```
@@ -47,7 +47,6 @@
    GROQ_API_KEY=<your-groq-api-key>
    GROQ_CHAT_MODEL=openai/gpt-oss-120b
    CORS_ORIGIN=<your-vercel-frontend-url>
-   MAX_UPLOAD_SIZE_MB=50
    ```
 
 4. **Deploy**
@@ -127,7 +126,6 @@ CORS_ORIGIN=https://repodoc-frontend.vercel.app
 | `GROQ_API_KEY` | Render | Groq generation key (required for AI responses) |
 | `GROQ_CHAT_MODEL` | Render | Generation model (default: openai/gpt-oss-120b) |
 | `CORS_ORIGIN` | Render | Frontend URL for CORS |
-| `MAX_UPLOAD_SIZE_MB` | Render | Max ZIP upload size (default: 50) |
 | `VITE_API_URL` | Vercel | Backend API URL |
 
 ---
@@ -135,13 +133,13 @@ CORS_ORIGIN=https://repodoc-frontend.vercel.app
 ## Troubleshooting
 
 ### Backend Issues
-- **Build fails:** Check Node.js version in Render (should be 18+)
+- **Build fails:** Check Node.js version in Render (should be 22+)
 - **MongoDB connection error:** Verify `MONGODB_URI` and IP whitelist in MongoDB Atlas
 - **CORS errors:** Ensure `CORS_ORIGIN` matches your Vercel URL exactly
 
 ### Frontend Issues
 - **API calls fail:** Verify `VITE_API_URL` is set correctly
-- **Build fails:** Check Node.js version (should be 18+)
+- **Build fails:** Check Node.js version (should be 22+)
 
 ### Common Issues
 - **502 Bad Gateway:** Backend may be cold-starting (Render free tier), wait 30-60 seconds

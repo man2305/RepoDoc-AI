@@ -1,10 +1,9 @@
 /**
  * Repository Processing Utilities
- * Handles downloading, extracting, and cleaning up repository files
+ * Handles cloning and cleaning up repository files
  */
 
 const simpleGit = require('simple-git');
-const AdmZip = require('adm-zip');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -106,63 +105,6 @@ async function downloadRepo(url) {
 }
 
 /**
- * Extracts a ZIP file into a temporary directory
- * @param {string} zipPath - Path to the ZIP file
- * @returns {{path: string, name: string}} Path to extracted contents and folder name
- * @throws {Error} If file doesn't exist or extraction fails
- */
-function extractZip(zipPath) {
-  let extractPath;
-  
-  try {
-    // Validate file exists
-    if (!fs.existsSync(zipPath)) {
-      throw new Error('ZIP file not found');
-    }
-
-    // Create temp directory
-    extractPath = createTempDir('zip-extract');
-
-    // Inspect every entry before extracting: reject traversal, symlinks and zip bombs.
-    const zip = new AdmZip(zipPath);
-    const entries = zip.getEntries();
-    if(entries.length>1500)throw new Error('ZIP contains too many entries');
-    let totalSize=0;
-    for(const entry of entries){
-      const raw=entry.entryName;
-      const normalized=raw.replace(/\\/g,'/');
-      if(!raw || raw.includes('\0') || raw.includes('\\') || normalized.startsWith('/') ||
-         /^[a-z]:/i.test(normalized) || normalized.split('/').includes('..') ||
-         path.posix.normalize(normalized).startsWith('../')) {
-        throw new Error('Unsafe ZIP entry path');
-      }
-      const unixMode=(entry.header.attr>>>16)&0xF000;
-      if(unixMode===0xA000)throw new Error('ZIP symlinks are not allowed');
-      totalSize+=entry.header.size||0;
-      if(totalSize>25*1024*1024)throw new Error('ZIP uncompressed size exceeds 25 MB');
-    }
-    zip.extractAllTo(extractPath, true);
-
-    // Find the root folder name
-    const contents = fs.readdirSync(extractPath);
-    let folderName = 'uploaded-repo';
-    
-    // If there's a single folder, use its name
-    if (contents.length === 1 && fs.statSync(path.join(extractPath, contents[0])).isDirectory()) {
-      folderName = contents[0];
-    }
-
-    return { path: extractPath, name: folderName };
-  } catch (error) {
-    // Clean up on error
-    if (extractPath && fs.existsSync(extractPath)) {
-      cleanupTempDir(extractPath);
-    }
-    throw new Error(`Failed to extract ZIP: ${error.message}`);
-  }
-}
-
-/**
  * Recursively removes a temporary directory and all its contents
  * @param {string} dirPath - Path to the directory to remove
  * @throws {Error} If removal fails (logs warning but doesn't throw)
@@ -259,7 +201,6 @@ function getFolderTree(dirPath, prefix = '', isLast = true, maxDepth = 3, maxIte
 
 module.exports = {
   downloadRepo,
-  extractZip,
   cleanupTempDir,
   getFolderTree,
   isExcluded,

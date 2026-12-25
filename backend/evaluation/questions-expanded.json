@@ -1,0 +1,688 @@
+{
+  "implementationCommit": "afb96920f43ba1b558a63c05de3e18d60dd64148",
+  "protocol": "48 new questions, 24 per independent source repository. Original 3 Groq attempts count against 100 total: 96 planned additional calls, one unused. Paired vector-only/hybrid generation per question, same model/prompt/context cap and no tuning after evidence labels freeze. Stop on provider auth/quota errors. All failures and skips explicitly denominated.",
+  "sources": [
+    {
+      "repository": "gothinkster/node-express-realworld-example-app",
+      "sourceCommit": "30b68e1e881462b2f4164ea09ab4c4f5699c7b0b",
+      "questions": [
+        {
+          "id": "R01",
+          "category": "validation",
+          "question": "What responses are used when mandatory registration fields are blank?",
+          "expectedAnswer": "422 with field-specific errors for email, username or password.",
+          "evidence": [
+            {
+              "path": "src/app/routes/auth/auth.service.ts",
+              "startLine": 38,
+              "endLine": 54,
+              "sha256": "fc0a76a70beddf10454758d73639e9346ac1331d37e16fbed0204cff67592b38"
+            }
+          ]
+        },
+        {
+          "id": "R02",
+          "category": "auth",
+          "question": "How does registration prevent duplicate accounts?",
+          "expectedAnswer": "Looks up email and username separately and throws 422 with errors for whichever fields are taken.",
+          "evidence": [
+            {
+              "path": "src/app/routes/auth/auth.service.ts",
+              "startLine": 9,
+              "endLine": 35,
+              "sha256": "fc0a76a70beddf10454758d73639e9346ac1331d37e16fbed0204cff67592b38"
+            }
+          ]
+        },
+        {
+          "id": "R03",
+          "category": "security",
+          "question": "What hashing algorithm and work factor are used before persisting a new password?",
+          "expectedAnswer": "bcrypt.hash(password,10), then saves the hash.",
+          "evidence": [
+            {
+              "path": "src/app/routes/auth/auth.service.ts",
+              "startLine": 56,
+              "endLine": 65,
+              "sha256": "fc0a76a70beddf10454758d73639e9346ac1331d37e16fbed0204cff67592b38"
+            }
+          ]
+        },
+        {
+          "id": "R04",
+          "category": "auth",
+          "question": "What is checked before returning a token on login?",
+          "expectedAnswer": "Find user by email and compare plaintext input to stored hash using bcrypt.compare; returns token if match.",
+          "evidence": [
+            {
+              "path": "src/app/routes/auth/auth.service.ts",
+              "startLine": 96,
+              "endLine": 120,
+              "sha256": "fc0a76a70beddf10454758d73639e9346ac1331d37e16fbed0204cff67592b38"
+            }
+          ]
+        },
+        {
+          "id": "R05",
+          "category": "auth",
+          "question": "What response does login return when credentials do not match?",
+          "expectedAnswer": "403 HttpException with email or password is invalid.",
+          "evidence": [
+            {
+              "path": "src/app/routes/auth/auth.service.ts",
+              "startLine": 110,
+              "endLine": 129,
+              "sha256": "fc0a76a70beddf10454758d73639e9346ac1331d37e16fbed0204cff67592b38"
+            }
+          ]
+        },
+        {
+          "id": "R06",
+          "category": "auth",
+          "question": "Which authorization header prefixes are accepted?",
+          "expectedAnswer": "Token and Bearer; returns second space-separated segment; otherwise null.",
+          "evidence": [
+            {
+              "path": "src/app/routes/auth/auth.ts",
+              "startLine": 4,
+              "endLine": 12,
+              "sha256": "1d9d65f1d98f8136f1467539cdf926f27a67051b6699622c78b7b1bfad4d8342"
+            }
+          ]
+        },
+        {
+          "id": "R07",
+          "category": "auth",
+          "question": "What is the difference between required and optional authentication middleware?",
+          "expectedAnswer": "Both use express-jwt HS256 and token header extractor; optional sets credentialsRequired false.",
+          "evidence": [
+            {
+              "path": "src/app/routes/auth/auth.ts",
+              "startLine": 14,
+              "endLine": 25,
+              "sha256": "1d9d65f1d98f8136f1467539cdf926f27a67051b6699622c78b7b1bfad4d8342"
+            }
+          ]
+        },
+        {
+          "id": "R08",
+          "category": "auth",
+          "question": "How long is a generated JWT valid and what user identifier is included?",
+          "expectedAnswer": "60 days; payload user object with id.",
+          "evidence": [
+            {
+              "path": "src/app/routes/auth/token.utils.ts",
+              "startLine": 3,
+              "endLine": 6,
+              "sha256": "62742734885fc6449a555ea6cb2b24971f9f983891c1cc9b9c06c4df7c4a30a8"
+            }
+          ]
+        },
+        {
+          "id": "R09",
+          "category": "auth",
+          "question": "How does updating a user handle a new password?",
+          "expectedAnswer": "Hash using bcrypt factor 10 only if provided; updates password to hashed value, other fields conditionally.",
+          "evidence": [
+            {
+              "path": "src/app/routes/auth/auth.service.ts",
+              "startLine": 151,
+              "endLine": 169,
+              "sha256": "fc0a76a70beddf10454758d73639e9346ac1331d37e16fbed0204cff67592b38"
+            }
+          ]
+        },
+        {
+          "id": "R10",
+          "category": "api",
+          "question": "How are the article, auth, profile and tag route controllers mounted?",
+          "expectedAnswer": "Combine them with a Router and mount at /api.",
+          "evidence": [
+            {
+              "path": "src/app/routes/routes.ts",
+              "startLine": 1,
+              "endLine": 13,
+              "sha256": "480843c442e522af62479eb716705af546cbd65675e356ca8a35134f39bc4ec8"
+            }
+          ]
+        },
+        {
+          "id": "R11",
+          "category": "api",
+          "question": "How does centralized error middleware respond to missing authorization credentials?",
+          "expectedAnswer": "401 JSON with status error and message missing authorization credentials.",
+          "evidence": [
+            {
+              "path": "src/main.ts",
+              "startLine": 26,
+              "endLine": 38,
+              "sha256": "61bd12b5b278695a96d2207a684b3e2067ebf4b0ff11910654628329ea64f825"
+            }
+          ]
+        },
+        {
+          "id": "R12",
+          "category": "database",
+          "question": "How does the article listing handle pagination and sort order?",
+          "expectedAnswer": "Counts with filters; findMany sorted by createdAt descending, skip Number(offset) or 0, take Number(limit) or 10.",
+          "evidence": [
+            {
+              "path": "src/app/routes/article/article.service.ts",
+              "startLine": 69,
+              "endLine": 83,
+              "sha256": "0d0952c277fe13a6ac59edec35c33e1702895a8608194fa910e821886bf23a8e"
+            }
+          ]
+        },
+        {
+          "id": "R13",
+          "category": "database",
+          "question": "How is the authenticated user\u2019s feed scoped to followed authors?",
+          "expectedAnswer": "Both count and findMany filter author.followedBy some id; descending creation order, offset and limit.",
+          "evidence": [
+            {
+              "path": "src/app/routes/article/article.service.ts",
+              "startLine": 113,
+              "endLine": 132,
+              "sha256": "0d0952c277fe13a6ac59edec35c33e1702895a8608194fa910e821886bf23a8e"
+            }
+          ]
+        },
+        {
+          "id": "R14",
+          "category": "validation",
+          "question": "Which mandatory fields are checked before creating an article?",
+          "expectedAnswer": "Title, description, and body; each missing field yields 422.",
+          "evidence": [
+            {
+              "path": "src/app/routes/article/article.service.ts",
+              "startLine": 162,
+              "endLine": 176,
+              "sha256": "0d0952c277fe13a6ac59edec35c33e1702895a8608194fa910e821886bf23a8e"
+            }
+          ]
+        },
+        {
+          "id": "R15",
+          "category": "database",
+          "question": "How is an article slug generated and checked before creation?",
+          "expectedAnswer": "Concatenates slugified title and user ID; checks findUnique by slug and throws 422 for existing slug.",
+          "evidence": [
+            {
+              "path": "src/app/routes/article/article.service.ts",
+              "startLine": 178,
+              "endLine": 191,
+              "sha256": "0d0952c277fe13a6ac59edec35c33e1702895a8608194fa910e821886bf23a8e"
+            }
+          ]
+        },
+        {
+          "id": "R16",
+          "category": "authorization",
+          "question": "How does updating an article enforce author ownership?",
+          "expectedAnswer": "Find by slug and selected author ID; 404 if missing, 403 if author differs from caller ID.",
+          "evidence": [
+            {
+              "path": "src/app/routes/article/article.service.ts",
+              "startLine": 292,
+              "endLine": 314,
+              "sha256": "0d0952c277fe13a6ac59edec35c33e1702895a8608194fa910e821886bf23a8e"
+            }
+          ]
+        },
+        {
+          "id": "R17",
+          "category": "authorization",
+          "question": "What checks occur before deleting an article?",
+          "expectedAnswer": "404 if not found, 403 if caller differs from author; then deletes by slug.",
+          "evidence": [
+            {
+              "path": "src/app/routes/article/article.service.ts",
+              "startLine": 385,
+              "endLine": 413,
+              "sha256": "0d0952c277fe13a6ac59edec35c33e1702895a8608194fa910e821886bf23a8e"
+            }
+          ]
+        },
+        {
+          "id": "R18",
+          "category": "authorization",
+          "question": "How does deleting a comment restrict deletion to its owner?",
+          "expectedAnswer": "findFirst with comment id and author id; 404 if no match, additional author check 403, then delete by id.",
+          "evidence": [
+            {
+              "path": "src/app/routes/article/article.service.ts",
+              "startLine": 527,
+              "endLine": 559,
+              "sha256": "0d0952c277fe13a6ac59edec35c33e1702895a8608194fa910e821886bf23a8e"
+            }
+          ]
+        },
+        {
+          "id": "R19",
+          "category": "database",
+          "question": "How is an article favorited or unfavorited?",
+          "expectedAnswer": "Prisma update by slug connects caller ID in favoritedBy or disconnects it.",
+          "evidence": [
+            {
+              "path": "src/app/routes/article/article.service.ts",
+              "startLine": 562,
+              "endLine": 573,
+              "sha256": "0d0952c277fe13a6ac59edec35c33e1702895a8608194fa910e821886bf23a8e"
+            },
+            {
+              "path": "src/app/routes/article/article.service.ts",
+              "startLine": 608,
+              "endLine": 619,
+              "sha256": "0d0952c277fe13a6ac59edec35c33e1702895a8608194fa910e821886bf23a8e"
+            }
+          ]
+        },
+        {
+          "id": "R20",
+          "category": "serialization",
+          "question": "How does the article response calculate favoritesCount and favorited?",
+          "expectedAnswer": "favoritesCount is length of favoritedBy; favorited is some item matching caller ID.",
+          "evidence": [
+            {
+              "path": "src/app/routes/article/article.mapper.ts",
+              "startLine": 3,
+              "endLine": 14,
+              "sha256": "1c7545e5ae4d08d6589b9dbb6c212c3f7277cb7571f978a52740276811ce1f73"
+            }
+          ]
+        },
+        {
+          "id": "R21",
+          "category": "database",
+          "question": "How does following and unfollowing a profile change the user relation?",
+          "expectedAnswer": "Update target by username; connect or disconnect caller id on followedBy; include followedBy and map response.",
+          "evidence": [
+            {
+              "path": "src/app/routes/profile/profile.service.ts",
+              "startLine": 22,
+              "endLine": 39,
+              "sha256": "6fe7a285347cb17b24d087a5b53092917830845bfe44bed185740354c718fa53"
+            },
+            {
+              "path": "src/app/routes/profile/profile.service.ts",
+              "startLine": 42,
+              "endLine": 59,
+              "sha256": "6fe7a285347cb17b24d087a5b53092917830845bfe44bed185740354c718fa53"
+            }
+          ]
+        },
+        {
+          "id": "R22",
+          "category": "serialization",
+          "question": "When does profileMapper mark following as true?",
+          "expectedAnswer": "When caller ID exists and appears among followedBy IDs; otherwise false.",
+          "evidence": [
+            {
+              "path": "src/app/routes/profile/profile.utils.ts",
+              "startLine": 4,
+              "endLine": 11,
+              "sha256": "24dde647f5f369dbff097c31fab8b7e846af53419bbd024a0e4e38e8bbdb0f44"
+            }
+          ]
+        },
+        {
+          "id": "R23",
+          "category": "database",
+          "question": "How are tags ordered and capped in the tag service?",
+          "expectedAnswer": "Find tags associated with eligible authors, order article count descending, take 10, return tag names.",
+          "evidence": [
+            {
+              "path": "src/app/routes/tag/tag.service.ts",
+              "startLine": 16,
+              "endLine": 37,
+              "sha256": "cdb34ea1176127b37a87b61c0367bcd0d8a31550a5641d2e4bbab54ff04b68f9"
+            }
+          ]
+        },
+        {
+          "id": "R24",
+          "category": "unanswerable",
+          "question": "What Kafka topic is used for asynchronous article publication events?",
+          "expectedAnswer": "Not established by repository evidence; no Kafka article event topic is implemented.",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "repository": "expressjs/express",
+      "sourceCommit": "43fca52d28a422c8be48fd489cbd4f2d6152bab6",
+      "questions": [
+        {
+          "id": "E01",
+          "category": "architecture",
+          "question": "When is the application router created?",
+          "expectedAnswer": "Lazily on first access of router getter, with caseSensitive and strict options from app settings.",
+          "evidence": [
+            {
+              "path": "lib/application.js",
+              "startLine": 68,
+              "endLine": 82,
+              "sha256": "6d7e08355025786982d17042fc0355b6a5e9339545dc27e2782b3aaa28a7bc04"
+            }
+          ]
+        },
+        {
+          "id": "E02",
+          "category": "configuration",
+          "question": "What defaults are set for ETag, query parser and trust proxy?",
+          "expectedAnswer": "Weak ETag, simple query parser, trust proxy false.",
+          "evidence": [
+            {
+              "path": "lib/application.js",
+              "startLine": 90,
+              "endLine": 99,
+              "sha256": "6d7e08355025786982d17042fc0355b6a5e9339545dc27e2782b3aaa28a7bc04"
+            }
+          ]
+        },
+        {
+          "id": "E03",
+          "category": "architecture",
+          "question": "What does app.handle do before delegating the request to the router?",
+          "expectedAnswer": "Creates final handler if needed; sets X-Powered-By if enabled, circular req/res references, prototypes, res.locals if missing; calls router.handle.",
+          "evidence": [
+            {
+              "path": "lib/application.js",
+              "startLine": 152,
+              "endLine": 177,
+              "sha256": "6d7e08355025786982d17042fc0355b6a5e9339545dc27e2782b3aaa28a7bc04"
+            }
+          ]
+        },
+        {
+          "id": "E04",
+          "category": "middleware",
+          "question": "How does app.use infer the mount path and handle nested middleware arrays?",
+          "expectedAnswer": "Default /, treats first nonfunction arg as path after inspecting nested array, flattens arguments, throws for empty middleware list.",
+          "evidence": [
+            {
+              "path": "lib/application.js",
+              "startLine": 190,
+              "endLine": 214,
+              "sha256": "6d7e08355025786982d17042fc0355b6a5e9339545dc27e2782b3aaa28a7bc04"
+            }
+          ]
+        },
+        {
+          "id": "E05",
+          "category": "middleware",
+          "question": "When mounting a subapplication, how are request and response prototypes restored?",
+          "expectedAnswer": "Stores original req.app, calls mounted app handle, restores orig.request and orig.response prototypes, next(err).",
+          "evidence": [
+            {
+              "path": "lib/application.js",
+              "startLine": 225,
+              "endLine": 237,
+              "sha256": "6d7e08355025786982d17042fc0355b6a5e9339545dc27e2782b3aaa28a7bc04"
+            }
+          ]
+        },
+        {
+          "id": "E06",
+          "category": "configuration",
+          "question": "How is a template engine extension normalized before registration?",
+          "expectedAnswer": "Ensures leading dot and stores callback by extension in this.engines; rejects nonfunction callback.",
+          "evidence": [
+            {
+              "path": "lib/application.js",
+              "startLine": 294,
+              "endLine": 307,
+              "sha256": "6d7e08355025786982d17042fc0355b6a5e9339545dc27e2782b3aaa28a7bc04"
+            }
+          ]
+        },
+        {
+          "id": "E07",
+          "category": "configuration",
+          "question": "Which settings compile a separate function when app.set is called?",
+          "expectedAnswer": "etag, query parser, trust proxy; stores corresponding fn and clears default trust proxy inheritance marker.",
+          "evidence": [
+            {
+              "path": "lib/application.js",
+              "startLine": 362,
+              "endLine": 379,
+              "sha256": "6d7e08355025786982d17042fc0355b6a5e9339545dc27e2782b3aaa28a7bc04"
+            }
+          ]
+        },
+        {
+          "id": "E08",
+          "category": "rendering",
+          "question": "In app.render, which locals win when names conflict?",
+          "expectedAnswer": "Merges app.locals, opts._locals, opts in that order so later options override earlier ones.",
+          "evidence": [
+            {
+              "path": "lib/application.js",
+              "startLine": 529,
+              "endLine": 541,
+              "sha256": "6d7e08355025786982d17042fc0355b6a5e9339545dc27e2782b3aaa28a7bc04"
+            }
+          ]
+        },
+        {
+          "id": "E09",
+          "category": "rendering",
+          "question": "How does the view resolver find an index file when the requested filename is missing?",
+          "expectedAnswer": "Checks exact path, then directory named by basename without extension/index plus extension.",
+          "evidence": [
+            {
+              "path": "lib/view.js",
+              "startLine": 169,
+              "endLine": 186,
+              "sha256": "74f4171b66263e22481820bc5975708f7dd8a61484f570aac7c5b4ab77ecbd79"
+            }
+          ]
+        },
+        {
+          "id": "E10",
+          "category": "server",
+          "question": "How does app.listen handle callback invocation on server errors?",
+          "expectedAnswer": "Creates HTTP server from app, wraps trailing callback with once and attaches as error listener before calling server.listen.",
+          "evidence": [
+            {
+              "path": "lib/application.js",
+              "startLine": 598,
+              "endLine": 606,
+              "sha256": "6d7e08355025786982d17042fc0355b6a5e9339545dc27e2782b3aaa28a7bc04"
+            }
+          ]
+        },
+        {
+          "id": "E11",
+          "category": "request",
+          "question": "How does req.get treat the two spellings of the referrer header?",
+          "expectedAnswer": "Lowercases name and treats referer/referrer as aliases, preferring referrer then referer.",
+          "evidence": [
+            {
+              "path": "lib/request.js",
+              "startLine": 64,
+              "endLine": 82,
+              "sha256": "a9fda39c4472aeaa4d696f4324f58cc1d036f84ed04145d6d56a12a59578e751"
+            }
+          ]
+        },
+        {
+          "id": "E12",
+          "category": "request",
+          "question": "What does req.range return when no Range header exists?",
+          "expectedAnswer": "Undefined; otherwise delegates to parseRange with size, header and options.",
+          "evidence": [
+            {
+              "path": "lib/request.js",
+              "startLine": 214,
+              "endLine": 218,
+              "sha256": "a9fda39c4472aeaa4d696f4324f58cc1d036f84ed04145d6d56a12a59578e751"
+            }
+          ]
+        },
+        {
+          "id": "E13",
+          "category": "request",
+          "question": "How does req.is handle multiple separate mime type arguments?",
+          "expectedAnswer": "Creates array of arguments when not given an array, then calls typeis(this, arr).",
+          "evidence": [
+            {
+              "path": "lib/request.js",
+              "startLine": 269,
+              "endLine": 280,
+              "sha256": "a9fda39c4472aeaa4d696f4324f58cc1d036f84ed04145d6d56a12a59578e751"
+            }
+          ]
+        },
+        {
+          "id": "E14",
+          "category": "security",
+          "question": "When does Express trust X-Forwarded-Proto for req.protocol?",
+          "expectedAnswer": "Uses socket encryption protocol unless configured trust proxy function trusts remote socket; then first forwarded protocol if present.",
+          "evidence": [
+            {
+              "path": "lib/request.js",
+              "startLine": 297,
+              "endLine": 311,
+              "sha256": "a9fda39c4472aeaa4d696f4324f58cc1d036f84ed04145d6d56a12a59578e751"
+            }
+          ]
+        },
+        {
+          "id": "E15",
+          "category": "request",
+          "question": "How are trusted proxy IPs ordered in req.ips?",
+          "expectedAnswer": "Uses proxyaddr.all with trust function, reverses to farthest-to-closest, removes socket address.",
+          "evidence": [
+            {
+              "path": "lib/request.js",
+              "startLine": 357,
+              "endLine": 366,
+              "sha256": "a9fda39c4472aeaa4d696f4324f58cc1d036f84ed04145d6d56a12a59578e751"
+            }
+          ]
+        },
+        {
+          "id": "E16",
+          "category": "cache",
+          "question": "For which request methods and response status codes does req.fresh perform freshness validation?",
+          "expectedAnswer": "GET, HEAD or QUERY only; 2xx or 304 status; compares headers with ETag and Last-Modified.",
+          "evidence": [
+            {
+              "path": "lib/request.js",
+              "startLine": 469,
+              "endLine": 486,
+              "sha256": "a9fda39c4472aeaa4d696f4324f58cc1d036f84ed04145d6d56a12a59578e751"
+            }
+          ]
+        },
+        {
+          "id": "E17",
+          "category": "response",
+          "question": "What status code replaces a response when the request is fresh, and which headers are removed for 304?",
+          "expectedAnswer": "304, strip Content-Type, Content-Length, Transfer-Encoding, empty body.",
+          "evidence": [
+            {
+              "path": "lib/response.js",
+              "startLine": 195,
+              "endLine": 204,
+              "sha256": "efe24afe2978d0bf2ad52d5b163a7af0d25d965e5dfc75979c4fcc883c60a510"
+            }
+          ]
+        },
+        {
+          "id": "E18",
+          "category": "response",
+          "question": "How does res.send treat a HEAD request?",
+          "expectedAnswer": "Calls end without body; non-HEAD sends chunk and encoding.",
+          "evidence": [
+            {
+              "path": "lib/response.js",
+              "startLine": 213,
+              "endLine": 219,
+              "sha256": "efe24afe2978d0bf2ad52d5b163a7af0d25d965e5dfc75979c4fcc883c60a510"
+            }
+          ]
+        },
+        {
+          "id": "E19",
+          "category": "response",
+          "question": "When is Content-Length not automatically set by res.send?",
+          "expectedAnswer": "When Transfer-Encoding header is already set.",
+          "evidence": [
+            {
+              "path": "lib/response.js",
+              "startLine": 180,
+              "endLine": 185,
+              "sha256": "efe24afe2978d0bf2ad52d5b163a7af0d25d965e5dfc75979c4fcc883c60a510"
+            }
+          ]
+        },
+        {
+          "id": "E20",
+          "category": "response",
+          "question": "What settings influence JSON serialization in res.json and what does it do with the result?",
+          "expectedAnswer": "Reads json escape, replacer, spaces; stringify, sets application/json if absent, sends via res.send.",
+          "evidence": [
+            {
+              "path": "lib/response.js",
+              "startLine": 236,
+              "endLine": 250,
+              "sha256": "efe24afe2978d0bf2ad52d5b163a7af0d25d965e5dfc75979c4fcc883c60a510"
+            }
+          ]
+        },
+        {
+          "id": "E21",
+          "category": "response",
+          "question": "What path restriction applies to res.sendFile when a root is not specified?",
+          "expectedAnswer": "Path must be a nonempty string and absolute unless opts.root is provided; otherwise throws TypeError.",
+          "evidence": [
+            {
+              "path": "lib/response.js",
+              "startLine": 382,
+              "endLine": 398,
+              "sha256": "efe24afe2978d0bf2ad52d5b163a7af0d25d965e5dfc75979c4fcc883c60a510"
+            }
+          ]
+        },
+        {
+          "id": "E22",
+          "category": "security",
+          "question": "How does res.clearCookie ensure a cookie expires immediately?",
+          "expectedAnswer": "Uses expires new Date(1), default path /, deletes maxAge, sets empty cookie.",
+          "evidence": [
+            {
+              "path": "lib/response.js",
+              "startLine": 715,
+              "endLine": 722,
+              "sha256": "efe24afe2978d0bf2ad52d5b163a7af0d25d965e5dfc75979c4fcc883c60a510"
+            }
+          ]
+        },
+        {
+          "id": "E23",
+          "category": "security",
+          "question": "What happens if res.cookie is called with signed true without a request secret?",
+          "expectedAnswer": "Throws cookieParser secret required error.",
+          "evidence": [
+            {
+              "path": "lib/response.js",
+              "startLine": 748,
+              "endLine": 755,
+              "sha256": "efe24afe2978d0bf2ad52d5b163a7af0d25d965e5dfc75979c4fcc883c60a510"
+            }
+          ]
+        },
+        {
+          "id": "E25",
+          "category": "unanswerable",
+          "question": "Which Redis key does Express itself use for the authenticated session of each HTTP request?",
+          "expectedAnswer": "Not established; Express framework does not implement Redis session storage itself.",
+          "evidence": []
+        }
+      ]
+    }
+  ]
+}

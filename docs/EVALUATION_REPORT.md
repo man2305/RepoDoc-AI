@@ -1,6 +1,22 @@
 # RepoDoc AI — Evaluation report
 
-**Status:** Local testing and offline ingestion benchmark completed. Live retrieval and generation evaluation blocked.
+**Current Node-only revision:** offline tests and ingestion validation completed; live evaluation requires separate test credentials. Prior measurements below describe earlier revisions, not the new ranking quality.
+
+| Current offline validation | Result |
+| --- | --- |
+| Backend tests | 41 passed |
+| Frontend tests | 3 passed |
+| Vite production build | Passed |
+| Frozen source coverage, cap 120 (before / after migration) | 32/32 / 32/32 labelled spans |
+| Live Groq calls during implementation | 0 |
+
+The source snapshot and labels were not altered. The coverage measure checks
+whether each labelled span is represented in indexed evidence. The previous
+branch tip already achieved 32/32 under the current coverage function.
+No new Precision@5, Recall@5, MRR, answer correctness or groundedness scores
+are implied by these offline checks.
+
+## Historical results (earlier revisions)
 
 ## Dataset and method
 
@@ -106,8 +122,7 @@ Reproduce from the updated backend directory (credentials configured privately):
 
 ```bash
 node evaluation/evaluate-vector-local.js ../../repodoc-eval-source > vector-result.json
-# Optional: with the Flask service running and Groq configured:
-node evaluation/evaluate-vector-local.js ../../repodoc-eval-source --answers-from=vector-result.json --python-url=http://127.0.0.1:3002 > vector-answers.json
+# Historical generation option was removed in the Node migration. Use the single official evaluator below.
 ```
 
 ## Generation on the local vector rankings (partial live run)
@@ -157,20 +172,20 @@ application in the working checkout:
 git worktree add --detach ../repodoc-eval-source a3c76223c990d8601406c4a39e7362df45e4c475
 cd backend
 npm test
-# Start the backend (including its Flask service) in a separate terminal:
+# Start the Node-only backend in a separate terminal:
 npm start
 ```
 
 Then from the updated `backend` directory:
 
 ```bash
-# retrieval-only (does not call Groq):
-node evaluation/evaluate.js ../../repodoc-eval-source
-# end-to-end with answer quality observations:
-node evaluation/evaluate.js ../../repodoc-eval-source --chat-url=http://127.0.0.1:3001 > evaluation-result.json
+# Offline preflight before any live requests:
+node evaluation/evaluate.js ../../repodoc-eval-source --offline
+# A single final end-to-end run (25 questions; budget at most 100):
+node evaluation/evaluate.js ../../repodoc-eval-source --chat-url=http://127.0.0.1:3001 --max-groq-calls=25 > evaluation-result.json
 ```
 
-The runner indexes the frozen checkout, waits for vector-search visibility, and
+The runner makes at most one Groq request per chat attempt, stops generation on quota or authorization failures, indexes the frozen checkout, waits for vector-search visibility, and
 scores actual retrieved references. It reports per-question answers and sources,
 latency, valid-reference checks, expected evidence citations, and exact abstention.
 If insufficient results are obtained, status is partial, not a passing score.
@@ -184,14 +199,9 @@ each factual claim to the source ranges; an existing citation is not proof
 of support. Inspect failed questions and adjust only one retrieval parameter
 at a time. Avoid tuning and evaluating on the same benchmark indefinitely.
 
-Run the opt-in live adversarial tests after configuration:
+The former separate Python adversarial suite is historical. The current Node suite tests injection message separation offline. Do not run extra live generation passes before the final evaluation.
 
-```bash
-cd python-service
-RUN_LIVE_LLM_TESTS=1 python -m unittest discover -s tests -p test_live_injection.py -v
-```
-
-## Automated verification
+## Historical automated verification
 
 - Original baseline: 17 Node.js tests passed.
 - Revised backend: 28 Node.js tests passed, including regression, simulated
@@ -222,3 +232,78 @@ assess live model behavior; they cannot prove that all attacks fail. The
 citation guard checks references, not semantic truth. The baseline and revised
 live retrieval scores are not available, and Groq quality cannot yet be
 compared to the prior provider. No deployment was performed.
+
+## 2026-12-25 offline rerun (pre-migration chunker)
+
+On the frozen dataset checkout, all 32 evidence spans matched their SHA-256
+source-file hashes. The current chunker was rerun with the same 2 MiB input
+limit. Dependency lockfiles were omitted from the local checkout; the chunker
+excludes them by design.
+
+| Current chunker cap | Chunks | Files | Labelled evidence available |
+| --- | ---: | ---: | ---: |
+| 60 | 60 | 46 | 19/32 (59.375%) |
+| 120 | 120 | 46 | 32/32 (100%) |
+| 180 | 159 | 46 | 32/32 (100%) |
+
+The current 120-chunk configuration has 40.625 percentage points higher
+labelled evidence coverage than the same chunker capped at 60. These numbers
+are indexing coverage only, not Recall@5, correctness, or groundedness.
+No live Atlas, Gemini, or Groq credentials were available for this rerun.
+Thirteen dependency-free JavaScript tests passed; the full integration suite
+was not run.
+
+Reproduce without credentials, from the backend directory:
+
+```bash
+node evaluation/evaluate.js ../../repodoc-eval-source --offline
+MAX_CODE_CHUNKS=60 node evaluation/evaluate.js ../../repodoc-eval-source --offline
+```
+
+For future live evaluation, the Express-based runner accepts
+`--max-groq-calls=25` (default 25; range 0–100) and records attempted
+generation requests, including failures. Each chat request can cause at most
+one Groq call with the current implementation. The cap is per run, not an
+account-wide quota. Stop and diagnose failures before spending spare calls.
+For this revision, use only the single final 25-question run. Retrieval-only
+experiments do not consume Groq calls but use separate Gemini/Atlas resources.
+Evaluate answer correctness and grounding manually against the source,
+including failed requests in end-to-end accuracy, and publish denominators.
+
+## 2026-12-25 — live Atlas retrieval, partial Groq generation (Node-only revision)
+
+Implementation commit: `60cffc8e3e22c7a9b6b98d29e7b5e56b6a4b9277`.
+The same frozen labelled source commit was indexed: `a3c76223c990d8601406c4a39e7362df45e4c475`.
+The benchmark intentionally asks questions about that historical repository version
+(including its then-existing Flask service), not the new implementation itself.
+
+- Real Gemini: 120 document embeddings, 25 query embeddings, 768 dimensions.
+- Real Atlas: isolated test database, vector and keyword indexes; all 120 chunks
+  verified visible. Native Node driver SRV resolution was blocked by DNS, so real
+  Atlas candidate queries were run through the connected Atlas transport. The
+  production Node retrieval/ranking/evidence functions were used with those
+  candidates and an injected test workspace. This is not a native-driver
+  end-to-end workspace authorization or latency benchmark.
+- Same frozen source, same cap, same candidate rankings and same postprocessing
+  for the three modes below; no benchmark-tuned changes were made.
+
+| Retrieval method | Precision@5 | Recall@5 | MRR |
+| --- | ---: | ---: | ---: |
+| Vector only | 0.2727 | 0.9621 | 0.8561 |
+| Keyword only | 0.1818 | 0.7121 | 0.5583 |
+| Hybrid RRF | 0.2455 | 0.8788 | 0.8220 |
+
+All 25 retrieval queries completed; 22 answerable questions scored. Ingestion
+coverage was 32/32 labelled evidence spans. Vector-only outperformed hybrid on
+this dataset; confirm on an independent holdout before changing defaults.
+
+The actual Express chat route was exercised with pre-retrieved evidence and the
+live Groq client. Of 25 planned generation questions, two completed; Q03 returned
+HTTP 429, and the remaining 22 were skipped to preserve the request budget. There
+were three Groq attempts, no retries. Both completed answers matched the core
+expected answer and had valid citation ranges, but only one cited expected
+evidence. Manual review found incomplete or misplaced semantic citations in both;
+overall correctness, groundedness and abstention accuracy remain unestablished.
+The success coverage is 2/25, not a 100% end-to-end answer score.
+
+See [sanitized per-question results](../backend/evaluation/results/live-atlas-2026-12-25.json).

@@ -4,6 +4,8 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const {redactSecrets,SENSITIVE_PATH} = require('./secretRedaction');
 
+const DEFAULT_MAX_CHUNKS = 120;
+const MAX_CHUNK_CHARS = 3600;
 const EXTENSIONS = new Set(['.js','.jsx','.ts','.tsx','.py','.java','.go','.rs','.cpp','.cc','.c','.h','.hpp','.cs','.rb','.php','.vue','.svelte','.md','.json','.yaml','.yml']);
 // evaluation/ is excluded so benchmark questions and results are not indexed
 // as if they were application code (retrieval pollution and answer leakage).
@@ -56,7 +58,14 @@ function chunkSourceFile(file, options = {}) {
   const chunks = [];
   let start=0;
   while(start<lines.length) {
-    let end=Math.min(lines.length,start+maxLines);
+    // Keep each chunk within the evidence/embedding budget, not just a line count.
+    let end=start, chars=0;
+    while(end<lines.length && end-start<maxLines){
+      const size=lines[end].length+(end>start?1:0);
+      if(end>start && chars+size>MAX_CHUNK_CHARS)break;
+      chars+=size;
+      end++;
+    }
     if(end<lines.length){
       const begin=Math.max(start+15,end-12);
       for(let i=end-1;i>=begin;i--){
@@ -64,19 +73,19 @@ function chunkSourceFile(file, options = {}) {
       }
     }
     if(end<=start) end=Math.min(lines.length,start+maxLines);
-    const content=lines.slice(start,end).join('\n');
+    const content=lines.slice(start,end).join('\n').slice(0,MAX_CHUNK_CHARS);
     if(content.trim().length>=16) {
       chunks.push({ path:file.path,language:file.language, startLine:start+1,endLine:end,
         content, fileHash:file.hash, hash:crypto.createHash('sha256').update(file.path+':'+(start+1)+':'+content).digest('hex') });
     }
     if(end===lines.length)break;
-    start=Math.max(start+1,end-overlap);
+    start=end-Math.min(overlap,Math.floor((end-start)/4));
   }
   return chunks;
 }
 
 function buildCodeChunks(root, options={}) {
-  const maxChunks=Math.min(Number(options.maxChunks)||80,300);
+  const maxChunks=Math.min(Number(options.maxChunks)||DEFAULT_MAX_CHUNKS,300);
   const result=[];
   // Under a chunk cap, application source is indexed before tests, docs and
   // data files, which otherwise crowd out the code questions are about.
@@ -98,4 +107,4 @@ function buildCodeChunks(root, options={}) {
   }
   return result;
 }
-module.exports={collectSourceFiles,chunkSourceFile,buildCodeChunks};
+module.exports={collectSourceFiles,chunkSourceFile,buildCodeChunks,DEFAULT_MAX_CHUNKS,MAX_CHUNK_CHARS};

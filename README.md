@@ -1,99 +1,80 @@
 # RepoDoc-AI — Repository Intelligence & Documentation
 
-RepoDoc-AI analyzes a GitHub repository or uploaded ZIP, generates project documentation, and provides AI-assisted README editing. The optional RAG extension lets users ask questions about indexed source code with file and line references.
+RepoDoc-AI analyzes public GitHub repositories, generates project documentation, and answers questions about indexed source code with file and line references.
 
 ## Features
 
-- Repository tech-stack, API, model, and configuration analysis.
-- AI-generated README with preview, editing and GitHub pull-request export.
-- **Codebase Q&A** using Gemini embeddings and MongoDB Atlas Vector Search.
-- **Hybrid retrieval** combining vector similarity with text search.
-- Server-side repository indexing with short-lived workspace access credentials.
-- WebSocket analysis progress and SSE-streamed AI chat responses; automated Node tests and frontend-build CI.
+- Repository ingestion from public GitHub repositories, with tech stack, folder structure, API route and environment-variable detection.
+- One AI-generated README with a factual static fallback, manual editing, download and GitHub pull-request export.
+- Codebase Q&A using Gemini embeddings, MongoDB Atlas Vector Search and keyword search.
+- Hybrid retrieval using reciprocal rank fusion, bounded exact-identifier boosts and overlapping-chunk deduplication.
+- Workspace-scoped access keys, secret redaction, untrusted-evidence prompt separation, and source citation validation.
+- WebSocket analysis progress and SSE chat status/evidence and final answer.
 
 ## Architecture
 
 ```mermaid
 flowchart TD
-  UI[React + Vite] --> API[Express API]
+  UI[React + Vite] --> API[Node.js + Express]
   API --> ANALYSIS[Static repository analysis]
-  ANALYSIS --> README[README generation]
+  ANALYSIS --> DOC[README generation]
+  DOC --> LLM[Groq API]
   API --> INDEX[Source code chunking]
   INDEX --> EMB[Gemini embeddings]
-  EMB --> DB[(MongoDB Atlas Vector Search)]
-  UI --> CHAT[Codebase chat]
-  CHAT --> API
-  API --> SEARCH[Hybrid retrieval]
+  EMB --> DB[(MongoDB Atlas)]
+  API --> SEARCH[Authorized hybrid retrieval]
   SEARCH --> DB
-  SEARCH --> LLM[Python service: Groq generation]
-  LLM --> UI
+  SEARCH --> LLM
+  LLM --> GUARD[Validate cited evidence]
+  GUARD --> UI
 ```
+
+Express calls the Groq REST API directly. There is no separate Python service.
+One bounded completion produces README overview, features and usage. For a
+question, the backend sends retrieved evidence to Groq and releases only a
+complete, citation-checked response. Without an index, Q&A uses README evidence.
 
 ## Getting started
 
-1. Install Node.js 22+, Python 3.11+, and create a Groq API key for generation. Use a Gemini API key for embeddings if enabling repository Q&A.
-2. Copy `backend/.env.example` to `backend/.env` and configure `GROQ_API_KEY`; optionally configure Atlas and `GEMINI_API_KEY` for codebase Q&A.
-3. Install dependencies:
-
-   ```bash
-   cd backend && npm ci
-   cd ../frontend && npm ci
-   ```
-
-4. Install Python requirements for the existing Python service:
+1. Install Node.js 22+.
+2. Copy `backend/.env.example` to `backend/.env` and configure `GROQ_API_KEY`. Configure Atlas and `GEMINI_API_KEY` for codebase Q&A as described in [Atlas setup](docs/ATLAS_SETUP.md).
+3. In separate terminals:
 
    ```bash
    cd backend
-   python -m venv venv
-   # Activate venv for your operating system.
-   pip install -r python-service/requirements.txt
+   npm ci
+   npm run dev
    ```
 
-5. Start the backend with `npm run dev`, then frontend with `npm run dev` from its directory.
-6. For **codebase Q&A**, configure a compatible MongoDB Atlas cluster with a Vector Search index as described in [Atlas setup](docs/ATLAS_SETUP.md).
+   ```bash
+   cd frontend
+   npm ci
+   npm run dev
+   ```
 
-**Without Atlas configuration**, README generation and editing are still available with Groq configured. Vector-backed codebase chat requires both Atlas and Gemini embedding credentials.
+Without an LLM key, static documentation remains available. Without the Atlas and
+Gemini configuration, source-code retrieval is disabled. Do not commit credentials.
 
-## Security and limitations
-
-- This is a portfolio-grade demonstration, not a fully multi-tenant SaaS. Source workspace access is guarded by temporary bearer-style credentials, **not** end-user authentication.
-- Source chunks sent to the embedding model should not contain private secrets. Review the repository before upload. Do not use this demo with sensitive private code.
-- Indexing is capped for cost and latency; large repositories may be partially covered.
-- LLM answers may be inaccurate even with retrieved references; the application displays retrieved source ranges, not formal proof of every statement.
-- API keys and database connection credentials belong in environment variables, never in Git.
-
-## Quality checks
+## Tests and evaluation
 
 ```bash
 cd backend && npm test
-cd ../frontend && npm run build
+cd ../frontend && npm test && npm run build
 ```
 
-## Core code locations
+Tests use mocked external providers. No paid API calls are required. The frozen
+25-question benchmark measures Precision@5, Recall@5, MRR and citation/abstention
+observations. Live evaluation is explicitly separate and limited to at most 100
+Groq chat attempts; there are no automatic retries.
 
-- `backend/src/utils/codeChunks.js` — source selection and chunking
-- `backend/src/services/codebaseStore.js` — embeddings, Atlas indexing, retrieval
-- `backend/src/routes/analyze.js` — ingestion and documentation generation
-- `backend/src/routes/chat.js` — codebase Q&A and SSE output
-- `backend/python-service/prompts.py` — grounded-answer prompt
-- `frontend/src/App.jsx` — frontend integration
+See [Evaluation report](docs/EVALUATION_REPORT.md) for historical results and
+current validation status, and [Engineering decisions](docs/ENGINEERING_DECISIONS.md)
+for the trade-offs.
 
-For actual deployment, additionally implement user authentication, tenant-level authorization, stronger queue processing, and validated production configuration.
+## Limits and security
 
-
-## Testing and evaluation
-
-Run the existing and added tests:
-
-```bash
-cd backend
-npm test
-cd python-service
-python -m unittest discover -s tests -v
-```
-
-The 25-question benchmark, methodology, actual offline results and live evaluation
-instructions are in [Evaluation report](docs/EVALUATION_REPORT.md).
-See [Engineering decisions](docs/ENGINEERING_DECISIONS.md) for security trade-offs
-and interview explanations. Live evaluation requires a separate Atlas test database,
-Gemini embeddings and a Groq generation key. No real credentials belong in Git.
+- Portfolio demo, not a production multi-tenant service. Workspace access uses short-lived bearer credentials, not end-user authentication.
+- Regex secret redaction and prompt separation are best effort. Never submit sensitive private code to an untrusted deployment.
+- Source chunks are capped for cost/latency. Very large repositories and individual long lines can be partially indexed.
+- A valid citation is not proof of answer correctness. Groundedness requires independent review.
+- Use a dedicated Atlas test database for live evaluation. Keep production deployment on the validated branch.

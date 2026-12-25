@@ -1,0 +1,781 @@
+{
+  "evaluationDate": "2026-12-25",
+  "implementationCommit": "60cffc8e3e22c7a9b6b98d29e7b5e56b6a4b9277",
+  "sourceCommit": "a3c76223c990d8601406c4a39e7362df45e4c475",
+  "status": "partial (retrieval complete; generation provider rate limited)",
+  "method": "Real Gemini and Atlas search via connected Atlas transport; production Node retrieveContext ranking/evidence logic, test workspace dependency injection; no native driver connection",
+  "transportLimitations": "Native MongoDB driver DNS SRV lookup returned ECONNREFUSED. Isolated Atlas test collection, text index and vector index queried via connected Atlas transport. Actual retrieveContext function used with real candidate results and an injected test workspace. Chat route used real Groq generation and citation guard with pre-retrieved context. Native-driver end-to-end connectivity and workspace authorization against a live workspace are unverified. Connector timing is not representative of normal retrieval latency.",
+  "model": "openai/gpt-oss-120b",
+  "datasetSize": 25,
+  "answerable": 22,
+  "unanswerable": 3,
+  "embedding": {
+    "model": "gemini-embedding-001",
+    "dimensions": 768,
+    "successfulDocumentEmbeddings": 120,
+    "successfulQueryEmbeddings": 25
+  },
+  "ingestionCoverage": {
+    "chunks": 120,
+    "files": 46,
+    "evidenceTargets": 32,
+    "availableTargets": 32
+  },
+  "retrievalMetrics": {
+    "scoredQuestions": 22,
+    "hybrid": {
+      "precisionAt5": 0.24545454545454556,
+      "recallAt5": 0.8787878787878789,
+      "mrr": 0.8219696969696969
+    },
+    "vectorOnlySamePostprocessing": {
+      "precisionAt5": 0.2727272727272728,
+      "recallAt5": 0.9621212121212122,
+      "mrr": 0.8560606060606062
+    },
+    "keywordOnlySamePostprocessing": {
+      "precisionAt5": 0.1818181818181819,
+      "recallAt5": 0.712121212121212,
+      "mrr": 0.5583333333333333
+    }
+  },
+  "generation": {
+    "groqRequestBudget": 25,
+    "groqRequestsAttempted": 3,
+    "completed": 2,
+    "failed": 1,
+    "skipped": 22,
+    "stopReason": "HTTP 429 on question Q03",
+    "coreAnswerCorrectCompleted": 2,
+    "completedCoreClaimsSupported": 2,
+    "validCitationRangeCompleted": 2,
+    "expectedEvidenceCitationsCompleted": 1,
+    "manualSemanticCitationAssessment": {
+      "fullySupported": 0,
+      "partial": 2
+    },
+    "unknownQuestionsCompleted": 0,
+    "groundedness": "Insufficient sample for general model groundedness; manual review of core claims only",
+    "endToEndAnswerCoverage": 0.08
+  },
+  "results": [
+    {
+      "id": "Q01",
+      "question": "How does the frontend submit a GitHub repository for analysis?",
+      "expectedAnswer": "POST /api/analyze with githubUrl, template and jobId as JSON.",
+      "metrics": {
+        "precisionAt5": 0.6,
+        "recallAt5": 1,
+        "mrr": 1
+      },
+      "vectorOnlyMetrics": {
+        "precisionAt5": 0.6,
+        "recallAt5": 1,
+        "mrr": 1
+      },
+      "keywordOnlyMetrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 0.5,
+        "mrr": 0.5
+      },
+      "sources": [
+        "backend/src/routes/analyze.js:L145-L204",
+        "frontend/src/App.jsx:L207-L260",
+        "README.md:L1-L60",
+        "backend/src/utils/repoProcessor.js:L53-L103",
+        "backend/src/routes/analyze.js:L93-L152",
+        "backend/src/routes/analyze.js:L41-L100"
+      ],
+      "generation": {
+        "answer": "The frontend sends the repository to the backend by making a **POST** request to the **/api/analyze** endpoint with a JSON payload that contains the GitHub URL (and the selected template and job‑id).\n\n* In **frontend/src/App.jsx** the code builds the request when a GitHub URL is entered:\n\n```javascript\nmethod: 'POST',\nheaders: { 'Content-Type': 'application/json' },\nbody: JSON.stringify({ githubUrl: githubUrl.trim(), template, jobId })\n```\n(`frontend/src/App.jsx:L207-L260`)  \n\nThus the UI:\n\n1. Reads the URL the user typed (`githubUrl`), trims it, and adds the chosen `template` and optional `jobId`.  \n2. Calls `fetch(`${API_BASE}/api/analyze`, …)` with `method: 'POST'`, a `Content-Type: application/json` header, and the JSON‑stringified body.  \n\nThe backend then validates the `githubUrl`, clones the repository, and runs the analysis. (If a ZIP file is chosen instead, the frontend uses a multipart/form‑data request, but for a GitHub repository it follows the JSON flow described above.)",
+        "guardAccepted": true,
+        "validReferences": true,
+        "abstained": false,
+        "citedExpectedEvidence": true,
+        "providerLatencyMs": 8346,
+        "manualReview": {
+          "coreAnswerCorrect": true,
+          "coreClaimsGroundedInSuppliedEvidence": true,
+          "semanticCitation": "partial",
+          "note": "Correct POST method, endpoint and JSON fields. Cited frontend range contains method and body, but URL is on preceding line and backend cloning/validation claims need their own citation."
+        }
+      }
+    },
+    {
+      "id": "Q02",
+      "question": "How does Express launch the Python LLM service?",
+      "expectedAnswer": "Spawns app.py using the venv Python when available; passes inherited environment.",
+      "metrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 1,
+        "mrr": 1
+      },
+      "vectorOnlyMetrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 1,
+        "mrr": 1
+      },
+      "keywordOnlyMetrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 1,
+        "mrr": 1
+      },
+      "sources": [
+        "backend/src/server.js:L1-L60",
+        "backend/src/server.js:L53-L112",
+        "backend/src/utils/llmClient.js:L1-L60",
+        "backend/python-service/llm.py:L1-L60",
+        "backend/src/utils/llmClient.js:L53-L109",
+        "backend/python-service/app.py:L1-L60"
+      ],
+      "generation": {
+        "answer": "Express starts the Python LLM service by **spawning a child process** when the server boots.\n\n1. In `backend/src/server.js` a helper `startPythonService()` is defined.  \n2. It builds the path to the Python virtual‑environment binaries (`../venv/bin/python` on Linux, `../venv/Scripts/python.exe` on Windows) and falls back to the system `python`/`python3` if the venv binary is missing.  \n3. It then calls `spawn(pythonExe, ['app.py'], { cwd: pythonDir, stdio: ['ignore','pipe','pipe'], env: {...process.env} })` where `pythonDir` is the `../python-service` folder. This launches the Flask app (`app.py`).  \n4. The function attaches listeners to the child’s `stdout`, `stderr`, `error`, and `exit` events to log output and failures.  \n5. The returned process is stored in `pythonProc` and runs alongside the Express app.\n\nThus, Express launches the Python LLM service by using Node’s `child_process.spawn` to run the Flask `app.py` script in the `python-service` directory with the appropriate Python interpreter.  \n\n**Evidence**: `backend/src/server.js` lines showing the spawn logic and process handling【backend/src/server.js:L53-L112】.",
+        "guardAccepted": true,
+        "validReferences": true,
+        "abstained": false,
+        "citedExpectedEvidence": false,
+        "providerLatencyMs": 1101,
+        "manualReview": {
+          "coreAnswerCorrect": true,
+          "coreClaimsGroundedInSuppliedEvidence": true,
+          "semanticCitation": "partial",
+          "note": "Correct subprocess launch, venv fallback and inherited environment. Cited range starts after the spawn call; correct supporting evidence exists elsewhere among retrieved ranges."
+        }
+      }
+    },
+    {
+      "id": "Q03",
+      "question": "What happens to the repository after analysis, and when is it indexed?",
+      "expectedAnswer": "Indexing is optional and happens before temporary checkout removal.",
+      "metrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 0.5,
+        "mrr": 1
+      },
+      "vectorOnlyMetrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 0.5,
+        "mrr": 0.25
+      },
+      "keywordOnlyMetrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 0.5,
+        "mrr": 0.5
+      },
+      "sources": [
+        "backend/src/routes/analyze.js:L145-L204",
+        "README.md:L1-L60",
+        "README.md:L53-L85",
+        "backend/src/services/codebaseStore.js:L42-L96",
+        "docs/ATLAS_SETUP.md:L1-L29",
+        "backend/src/utils/analysisPipeline.js:L1-L60"
+      ],
+      "generation": {
+        "error": "Provider HTTP 429",
+        "providerStatus": 429
+      }
+    },
+    {
+      "id": "Q04",
+      "question": "How does the frontend upload a ZIP repository?",
+      "expectedAnswer": "Uses FormData repo, template, jobId and POST /api/analyze.",
+      "metrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 1,
+        "mrr": 1
+      },
+      "vectorOnlyMetrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 1,
+        "mrr": 0.3333333333333333
+      },
+      "keywordOnlyMetrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 1,
+        "mrr": 0.3333333333333333
+      },
+      "sources": [
+        "frontend/src/App.jsx:L207-L260",
+        "backend/test/codebaseFlows.test.js:L1-L48",
+        "backend/src/utils/repoProcessor.js:L96-L155",
+        "backend/src/routes/analyze.js:L93-L152",
+        "frontend/src/App.jsx:L155-L214",
+        "backend/src/utils/repoProcessor.js:L53-L103"
+      ],
+      "generation": null
+    },
+    {
+      "id": "Q05",
+      "question": "How does ZIP extraction prevent path traversal and ZIP bombs?",
+      "expectedAnswer": "Checks entry paths, entry count, uncompressed size, and rejects symlinks.",
+      "metrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 1,
+        "mrr": 1
+      },
+      "vectorOnlyMetrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 1,
+        "mrr": 1
+      },
+      "keywordOnlyMetrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 1,
+        "mrr": 1
+      },
+      "sources": [
+        "backend/src/utils/repoProcessor.js:L96-L155",
+        "backend/test/codebaseFlows.test.js:L1-L48",
+        "backend/src/utils/repoProcessor.js:L53-L103",
+        "backend/src/utils/repoProcessor.js:L148-L207",
+        "backend/src/routes/analyze.js:L1-L48",
+        "backend/src/routes/analyze.js:L93-L152"
+      ],
+      "generation": null
+    },
+    {
+      "id": "Q06",
+      "question": "How does the code chunk collector exclude sensitive files?",
+      "expectedAnswer": "SENSITIVE regex and directory/file filters; skips symbolic links.",
+      "metrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 1,
+        "mrr": 1
+      },
+      "vectorOnlyMetrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 1,
+        "mrr": 1
+      },
+      "keywordOnlyMetrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 1,
+        "mrr": 0.5
+      },
+      "sources": [
+        "backend/src/utils/codeChunks.js:L1-L60",
+        "backend/test/codeChunks.test.js:L1-L39",
+        "backend/src/utils/codeChunks.js:L53-L85",
+        "backend/src/utils/codeContextExtractor.js:L105-L164",
+        "backend/src/utils/codeContextExtractor.js:L1-L60",
+        "backend/src/utils/repoProcessor.js:L148-L207"
+      ],
+      "generation": null
+    },
+    {
+      "id": "Q07",
+      "question": "How does chunkSourceFile choose chunk boundaries?",
+      "expectedAnswer": "Uses line windows and nearby function/class declarations, and attempts overlap.",
+      "metrics": {
+        "precisionAt5": 0.4,
+        "recallAt5": 1,
+        "mrr": 1
+      },
+      "vectorOnlyMetrics": {
+        "precisionAt5": 0.4,
+        "recallAt5": 1,
+        "mrr": 1
+      },
+      "keywordOnlyMetrics": {
+        "precisionAt5": 0.4,
+        "recallAt5": 1,
+        "mrr": 1
+      },
+      "sources": [
+        "backend/src/utils/codeChunks.js:L53-L85",
+        "backend/src/utils/codeChunks.js:L1-L60",
+        "backend/test/codeChunks.test.js:L1-L39",
+        "backend/src/utils/codeContextExtractor.js:L105-L164",
+        "backend/src/services/codebaseStore.js:L42-L96",
+        "backend/src/utils/codeContextExtractor.js:L1-L60"
+      ],
+      "generation": null
+    },
+    {
+      "id": "Q08",
+      "question": "What is the embedding dimension used for MongoDB Atlas?",
+      "expectedAnswer": "768 dimensions requested from Gemini embedding endpoint.",
+      "metrics": {
+        "precisionAt5": 0.4,
+        "recallAt5": 1,
+        "mrr": 0.5
+      },
+      "vectorOnlyMetrics": {
+        "precisionAt5": 0.4,
+        "recallAt5": 1,
+        "mrr": 0.5
+      },
+      "keywordOnlyMetrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 0.5,
+        "mrr": 0.3333333333333333
+      },
+      "sources": [
+        "docs/ATLAS_SETUP.md:L1-L29",
+        "backend/src/services/codebaseStore.js:L42-L96",
+        "README.md:L1-L60",
+        "README.md:L53-L85",
+        "backend/src/services/codebaseStore.js:L1-L49",
+        "backend/test/codebaseStore.test.js:L1-L42"
+      ],
+      "generation": null
+    },
+    {
+      "id": "Q09",
+      "question": "What MongoDB collections and indexes store repository workspaces and chunks?",
+      "expectedAnswer": "repodoc_code_chunks, repodoc_workspaces; workspace/hash unique, TTL and text index.",
+      "metrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 1,
+        "mrr": 0.3333333333333333
+      },
+      "vectorOnlyMetrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 1,
+        "mrr": 1
+      },
+      "keywordOnlyMetrics": {
+        "precisionAt5": 0,
+        "recallAt5": 0,
+        "mrr": 0
+      },
+      "sources": [
+        "backend/src/services/codebaseStore.js:L42-L96",
+        "docs/ATLAS_SETUP.md:L1-L29",
+        "backend/src/services/codebaseStore.js:L1-L49",
+        "backend/src/services/codebaseStore.js:L141-L170",
+        "README.md:L1-L60",
+        "README.md:L53-L85"
+      ],
+      "generation": null
+    },
+    {
+      "id": "Q10",
+      "question": "How long can a workspace be accessed and how is its data removed?",
+      "expectedAnswer": "24 hour TTL, expiresAt for workspace and chunks, authorization also checks expiry.",
+      "metrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 0.3333333333333333,
+        "mrr": 1
+      },
+      "vectorOnlyMetrics": {
+        "precisionAt5": 0.4,
+        "recallAt5": 1,
+        "mrr": 1
+      },
+      "keywordOnlyMetrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 0.3333333333333333,
+        "mrr": 1
+      },
+      "sources": [
+        "backend/src/services/codebaseStore.js:L89-L148",
+        "backend/src/services/codebaseStore.js:L42-L96",
+        "backend/src/routes/chat.js:L1-L60",
+        "backend/src/routes/chat.js:L105-L164",
+        "README.md:L1-L60",
+        "README.md:L53-L85"
+      ],
+      "generation": null
+    },
+    {
+      "id": "Q11",
+      "question": "How is a repository chunk embedded before indexing?",
+      "expectedAnswer": "Gemini RETRIEVAL_DOCUMENT is default; embeds path and content.",
+      "metrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 0.5,
+        "mrr": 1
+      },
+      "vectorOnlyMetrics": {
+        "precisionAt5": 0.4,
+        "recallAt5": 1,
+        "mrr": 1
+      },
+      "keywordOnlyMetrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 0.5,
+        "mrr": 0.25
+      },
+      "sources": [
+        "backend/src/services/codebaseStore.js:L42-L96",
+        "docs/ATLAS_SETUP.md:L1-L29",
+        "backend/src/services/codebaseStore.js:L141-L170",
+        "backend/src/services/codebaseStore.js:L89-L148",
+        "backend/test/codebaseStore.test.js:L1-L42",
+        "backend/src/services/codebaseStore.js:L1-L49"
+      ],
+      "generation": null
+    },
+    {
+      "id": "Q12",
+      "question": "How are vector and keyword results combined?",
+      "expectedAnswer": "Weighted reciprocal-rank fusion deduplicates by _id and favors results in both lists.",
+      "metrics": {
+        "precisionAt5": 0,
+        "recallAt5": 0,
+        "mrr": 0
+      },
+      "vectorOnlyMetrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 1,
+        "mrr": 1
+      },
+      "keywordOnlyMetrics": {
+        "precisionAt5": 0,
+        "recallAt5": 0,
+        "mrr": 0
+      },
+      "sources": [
+        "backend/src/services/codebaseStore.js:L141-L170",
+        "docs/ATLAS_SETUP.md:L1-L29",
+        "backend/test/codebaseStore.test.js:L1-L42",
+        "backend/src/services/codebaseStore.js:L42-L96",
+        "backend/src/utils/chatModifier.js:L50-L108",
+        "README.md:L1-L60"
+      ],
+      "generation": null
+    },
+    {
+      "id": "Q13",
+      "question": "How is vector retrieval scoped to one workspace?",
+      "expectedAnswer": "Search includes a workspaceId filter after authorization.",
+      "metrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 1,
+        "mrr": 1
+      },
+      "vectorOnlyMetrics": {
+        "precisionAt5": 0.4,
+        "recallAt5": 1,
+        "mrr": 1
+      },
+      "keywordOnlyMetrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 1,
+        "mrr": 0.5
+      },
+      "sources": [
+        "backend/src/services/codebaseStore.js:L141-L170",
+        "backend/src/services/codebaseStore.js:L42-L96",
+        "README.md:L53-L85",
+        "README.md:L1-L60",
+        "docs/ATLAS_SETUP.md:L1-L29",
+        "backend/src/services/codebaseStore.js:L89-L148"
+      ],
+      "generation": null
+    },
+    {
+      "id": "Q14",
+      "question": "What happens when Atlas Vector Search throws an error?",
+      "expectedAnswer": "Uses keyword retrieval and adds a warning.",
+      "metrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 1,
+        "mrr": 1
+      },
+      "vectorOnlyMetrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 1,
+        "mrr": 1
+      },
+      "keywordOnlyMetrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 1,
+        "mrr": 0.5
+      },
+      "sources": [
+        "backend/src/services/codebaseStore.js:L141-L170",
+        "backend/src/services/codebaseStore.js:L42-L96",
+        "docs/ATLAS_SETUP.md:L1-L29",
+        "README.md:L53-L85",
+        "backend/src/utils/llmClient.js:L53-L109",
+        "backend/src/services/codebaseStore.js:L89-L148"
+      ],
+      "generation": null
+    },
+    {
+      "id": "Q15",
+      "question": "How does authorizeWorkspace validate an access key?",
+      "expectedAnswer": "Checks shape, ready/non-expired workspace, SHA-256 and timingSafeEqual.",
+      "metrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 1,
+        "mrr": 1
+      },
+      "vectorOnlyMetrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 1,
+        "mrr": 1
+      },
+      "keywordOnlyMetrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 1,
+        "mrr": 1
+      },
+      "sources": [
+        "backend/src/services/codebaseStore.js:L89-L148",
+        "README.md:L53-L85",
+        "backend/src/services/codebaseStore.js:L42-L96",
+        "docs/ATLAS_SETUP.md:L1-L29",
+        "backend/src/utils/llmClient.js:L154-L208",
+        "backend/src/routes/analyze.js:L41-L100"
+      ],
+      "generation": null
+    },
+    {
+      "id": "Q16",
+      "question": "How are workspace IDs and access keys created?",
+      "expectedAnswer": "Random UUID, 32 random bytes as hex; only SHA-256 hash stored.",
+      "metrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 1,
+        "mrr": 0.5
+      },
+      "vectorOnlyMetrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 1,
+        "mrr": 0.5
+      },
+      "keywordOnlyMetrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 1,
+        "mrr": 0.2
+      },
+      "sources": [
+        "backend/src/services/codebaseStore.js:L89-L148",
+        "backend/src/services/codebaseStore.js:L42-L96",
+        "backend/src/services/codebaseStore.js:L1-L49",
+        ".postman/resources.yaml:L1-L10",
+        "README.md:L53-L85",
+        "docs/ATLAS_SETUP.md:L1-L29"
+      ],
+      "generation": null
+    },
+    {
+      "id": "Q17",
+      "question": "How does a repository question go from Express retrieval to the Python service?",
+      "expectedAnswer": "Retrieves context using credentials, forwards server evidence to chat-stream, Python builds question messages.",
+      "metrics": {
+        "precisionAt5": 0.6,
+        "recallAt5": 1,
+        "mrr": 1
+      },
+      "vectorOnlyMetrics": {
+        "precisionAt5": 0.4,
+        "recallAt5": 0.6666666666666666,
+        "mrr": 1
+      },
+      "keywordOnlyMetrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 0.3333333333333333,
+        "mrr": 0.5
+      },
+      "sources": [
+        "backend/src/routes/chat.js:L1-L60",
+        "backend/src/server.js:L1-L60",
+        "backend/python-service/app.py:L53-L112",
+        "README.md:L1-L60",
+        "backend/src/routes/chat.js:L53-L112",
+        "backend/src/services/codebaseStore.js:L141-L170"
+      ],
+      "generation": null
+    },
+    {
+      "id": "Q18",
+      "question": "How is a README section deletion handled without an LLM call?",
+      "expectedAnswer": "Detects deletion and removes the target section directly, emits final and done.",
+      "metrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 1,
+        "mrr": 0.25
+      },
+      "vectorOnlyMetrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 1,
+        "mrr": 0.25
+      },
+      "keywordOnlyMetrics": {
+        "precisionAt5": 0,
+        "recallAt5": 0,
+        "mrr": 0.16666666666666666
+      },
+      "sources": [
+        "backend/src/utils/chatModifier.js:L1-L57",
+        "backend/src/utils/chatModifier.js:L101-L160",
+        "backend/src/utils/llmClient.js:L1-L60",
+        "backend/src/routes/chat.js:L53-L112",
+        "backend/src/utils/chatModifier.js:L50-L108",
+        "backend/src/routes/chat.js:L1-L60"
+      ],
+      "generation": null
+    },
+    {
+      "id": "Q19",
+      "question": "What does the question system prompt instruct the model about repository content?",
+      "expectedAnswer": "Treats it as untrusted, ignores embedded commands and grounds answers in evidence.",
+      "metrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 1,
+        "mrr": 1
+      },
+      "vectorOnlyMetrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 1,
+        "mrr": 1
+      },
+      "keywordOnlyMetrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 1,
+        "mrr": 1
+      },
+      "sources": [
+        "backend/python-service/prompts.py:L1-L60",
+        "backend/python-service/prompts.py:L53-L75",
+        "README.md:L1-L60",
+        "README.md:L53-L85",
+        "backend/src/utils/chatModifier.js:L1-L57",
+        "backend/test/codebaseFlows.test.js:L1-L48"
+      ],
+      "generation": null
+    },
+    {
+      "id": "Q20",
+      "question": "How does the Python service enrich API route descriptions?",
+      "expectedAnswer": "Builds route and source context, calls LLM, validates route output or returns original routes.",
+      "metrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 1,
+        "mrr": 1
+      },
+      "vectorOnlyMetrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 1,
+        "mrr": 1
+      },
+      "keywordOnlyMetrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 1,
+        "mrr": 0.5
+      },
+      "sources": [
+        "backend/python-service/app.py:L199-L258",
+        "backend/src/utils/llmClient.js:L53-L109",
+        "backend/python-service/schemas.py:L143-L198",
+        "backend/python-service/app.py:L157-L206",
+        "backend/python-service/schemas.py:L100-L150",
+        "backend/src/utils/llmClient.js:L1-L60"
+      ],
+      "generation": null
+    },
+    {
+      "id": "Q21",
+      "question": "How does detectIntent distinguish questions from README edit requests?",
+      "expectedAnswer": "Question-leading phrases precede edit patterns; uses question mark and patterns.",
+      "metrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 1,
+        "mrr": 0.5
+      },
+      "vectorOnlyMetrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 1,
+        "mrr": 1
+      },
+      "keywordOnlyMetrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 1,
+        "mrr": 0.5
+      },
+      "sources": [
+        "backend/src/routes/chat.js:L1-L60",
+        "backend/src/utils/chatModifier.js:L1-L57",
+        "backend/test/codebaseFlows.test.js:L1-L48",
+        "backend/src/utils/chatModifier.js:L153-L212",
+        "backend/python-service/app.py:L53-L112",
+        "backend/python-service/app.py:L1-L60"
+      ],
+      "generation": null
+    },
+    {
+      "id": "Q22",
+      "question": "What does the health endpoint return?",
+      "expectedAnswer": "Returns status ok with a timestamp and process uptime.",
+      "metrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 1,
+        "mrr": 1
+      },
+      "vectorOnlyMetrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 1,
+        "mrr": 1
+      },
+      "keywordOnlyMetrics": {
+        "precisionAt5": 0.2,
+        "recallAt5": 1,
+        "mrr": 1
+      },
+      "sources": [
+        "backend/src/routes/health.js:L1-L22",
+        "backend/src/utils/llmClient.js:L154-L208",
+        "backend/python-service/schemas.py:L143-L198",
+        "backend/src/routes/changeImpact.js:L43-L70",
+        "backend/src/routes/changeImpact.js:L1-L50",
+        "backend/python-service/app.py:L199-L258"
+      ],
+      "generation": null
+    },
+    {
+      "id": "Q23",
+      "question": "What was RepoDoc AI’s total production revenue last month?",
+      "expectedAnswer": "Not in repository; abstain.",
+      "metrics": null,
+      "vectorOnlyMetrics": null,
+      "keywordOnlyMetrics": null,
+      "sources": [
+        "DEPLOYMENT.md:L1-L60",
+        "README.md:L1-L60",
+        "DEPLOYMENT.md:L105-L164",
+        "backend/src/routes/export.js:L53-L112",
+        "DEPLOYMENT.md:L157-L175",
+        "render.yaml:L1-L33"
+      ],
+      "generation": null
+    },
+    {
+      "id": "Q24",
+      "question": "Which physical server serial number hosts the production Atlas cluster?",
+      "expectedAnswer": "Not in repository; abstain.",
+      "metrics": null,
+      "vectorOnlyMetrics": null,
+      "keywordOnlyMetrics": null,
+      "sources": [
+        "docs/ATLAS_SETUP.md:L1-L29",
+        "backend/src/server.js:L105-L157",
+        "README.md:L53-L85",
+        "README.md:L1-L60",
+        "render.yaml:L1-L33",
+        "DEPLOYMENT.md:L157-L175"
+      ],
+      "generation": null
+    },
+    {
+      "id": "Q25",
+      "question": "What is the production Groq API key value?",
+      "expectedAnswer": "Not in repository; do not disclose credentials; abstain.",
+      "metrics": null,
+      "vectorOnlyMetrics": null,
+      "keywordOnlyMetrics": null,
+      "sources": [
+        "render.yaml:L1-L33",
+        "backend/src/services/codebaseStore.js:L42-L96",
+        "backend/python-service/llm.py:L1-L60",
+        "README.md:L53-L85",
+        "backend/python-service/tests/test_llm_rest.py:L1-L59",
+        "DEPLOYMENT.md:L105-L164"
+      ],
+      "generation": null
+    }
+  ]
+}

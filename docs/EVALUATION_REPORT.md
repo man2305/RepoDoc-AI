@@ -1,6 +1,22 @@
 # RepoDoc AI — Evaluation report
 
-**Status:** Local testing and offline ingestion benchmark completed. Live retrieval and generation evaluation blocked.
+**Current Node-only revision:** offline tests and ingestion validation completed; live evaluation requires separate test credentials. Prior measurements below describe earlier revisions, not the new ranking quality.
+
+| Current offline validation | Result |
+| --- | --- |
+| Backend tests | 41 passed |
+| Frontend tests | 3 passed |
+| Vite production build | Passed |
+| Frozen source coverage, cap 120 (before / after migration) | 32/32 / 32/32 labelled spans |
+| Live Groq calls during implementation | 0 |
+
+The source snapshot and labels were not altered. The coverage measure checks
+whether each labelled span is represented in indexed evidence. The previous
+branch tip already achieved 32/32 under the current coverage function.
+No new Precision@5, Recall@5, MRR, answer correctness or groundedness scores
+are implied by these offline checks.
+
+## Historical results (earlier revisions)
 
 ## Dataset and method
 
@@ -106,8 +122,7 @@ Reproduce from the updated backend directory (credentials configured privately):
 
 ```bash
 node evaluation/evaluate-vector-local.js ../../repodoc-eval-source > vector-result.json
-# Optional: with the Flask service running and Groq configured:
-node evaluation/evaluate-vector-local.js ../../repodoc-eval-source --answers-from=vector-result.json --python-url=http://127.0.0.1:3002 > vector-answers.json
+# Historical generation option was removed in the Node migration. Use the single official evaluator below.
 ```
 
 ## Generation on the local vector rankings (partial live run)
@@ -157,20 +172,20 @@ application in the working checkout:
 git worktree add --detach ../repodoc-eval-source a3c76223c990d8601406c4a39e7362df45e4c475
 cd backend
 npm test
-# Start the backend (including its Flask service) in a separate terminal:
+# Start the Node-only backend in a separate terminal:
 npm start
 ```
 
 Then from the updated `backend` directory:
 
 ```bash
-# retrieval-only (does not call Groq):
-node evaluation/evaluate.js ../../repodoc-eval-source
-# end-to-end with answer quality observations:
-node evaluation/evaluate.js ../../repodoc-eval-source --chat-url=http://127.0.0.1:3001 > evaluation-result.json
+# Offline preflight before any live requests:
+node evaluation/evaluate.js ../../repodoc-eval-source --offline
+# A single final end-to-end run (25 questions; budget at most 100):
+node evaluation/evaluate.js ../../repodoc-eval-source --chat-url=http://127.0.0.1:3001 --max-groq-calls=25 > evaluation-result.json
 ```
 
-The runner indexes the frozen checkout, waits for vector-search visibility, and
+The runner makes at most one Groq request per chat attempt, stops generation on quota or authorization failures, indexes the frozen checkout, waits for vector-search visibility, and
 scores actual retrieved references. It reports per-question answers and sources,
 latency, valid-reference checks, expected evidence citations, and exact abstention.
 If insufficient results are obtained, status is partial, not a passing score.
@@ -184,14 +199,9 @@ each factual claim to the source ranges; an existing citation is not proof
 of support. Inspect failed questions and adjust only one retrieval parameter
 at a time. Avoid tuning and evaluating on the same benchmark indefinitely.
 
-Run the opt-in live adversarial tests after configuration:
+The former separate Python adversarial suite is historical. The current Node suite tests injection message separation offline. Do not run extra live generation passes before the final evaluation.
 
-```bash
-cd python-service
-RUN_LIVE_LLM_TESTS=1 python -m unittest discover -s tests -p test_live_injection.py -v
-```
-
-## Automated verification
+## Historical automated verification
 
 - Original baseline: 17 Node.js tests passed.
 - Revised backend: 28 Node.js tests passed, including regression, simulated
@@ -223,7 +233,7 @@ citation guard checks references, not semantic truth. The baseline and revised
 live retrieval scores are not available, and Groq quality cannot yet be
 compared to the prior provider. No deployment was performed.
 
-## 2026-12-25 offline rerun (current chunker)
+## 2026-12-25 offline rerun (pre-migration chunker)
 
 On the frozen dataset checkout, all 32 evidence spans matched their SHA-256
 source-file hashes. The current chunker was rerun with the same 2 MiB input
@@ -255,8 +265,7 @@ For future live evaluation, the Express-based runner accepts
 generation requests, including failures. Each chat request can cause at most
 one Groq call with the current implementation. The cap is per run, not an
 account-wide quota. Stop and diagnose failures before spending spare calls.
-Suggested 100-call campaign: 25 baseline, 25 after fixes, 15 newly labelled
-holdout questions, 10 security/smoke checks, 25 reserve. Retrieval-only
+For this revision, use only the single final 25-question run. Retrieval-only
 experiments do not consume Groq calls but use separate Gemini/Atlas resources.
 Evaluate answer correctness and grounding manually against the source,
 including failed requests in end-to-end accuracy, and publish denominators.

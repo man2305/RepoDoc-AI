@@ -6,7 +6,6 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
-    "build": "python3 -m venv venv && venv/bin/pip install -r python-service/requirements.txt",
     "test": "node --test test/*.test.js"
   },
   "dependencies": {
@@ -22,5 +21,8 @@
   },
   "devDependencies": {
     "nodemon": "^3.0.1"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

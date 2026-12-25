@@ -64,3 +64,21 @@ test('keyword query adds code identifiers from the question',()=>{
  assert.match(query,/MAX_CODE_CHUNKS/);
  assert.equal(store.keywordQuery('how does it work'),'how does it work');
 });
+
+test('explicit symbols get a bounded ranking boost; no substring-only boost',()=>{
+ const a={_id:'a',path:'a.js',content:'function getAccountExtra(){}'};
+ const b={_id:'b',path:'b.js',content:'function getAccount(){}'};
+ assert.equal(store.mergeRanked([a,b],[],2,'How does getAccount work?')[0]._id,'b');
+ assert.equal(store.mergeRanked([a,b],[],2,'What happens here?')[0]._id,'a');
+ assert.match(store.keywordQuery('How does getAccount work?'),/get Account/);
+});
+test('evidence retains complete new chunks and accurately limits legacy ranges',()=>{
+ const lines=Array.from({length:45},()=> 'x'.repeat(100));
+ const original=lines.join('\n');
+ const result=store.formatEvidence([{path:'legacy.js',startLine:1,endLine:45,content:original}]);
+ const source=result.sources[0];
+ assert.ok(source.endLine<45);
+ assert.equal(result.fileContext[source.ref],lines.slice(0,source.endLine).join('\n'));
+ const complete={path:'new.js',startLine:1,endLine:30,content:lines.slice(0,30).join('\n')};
+ assert.equal(store.formatEvidence([complete]).fileContext['new.js:L1-L30'],complete.content);
+});

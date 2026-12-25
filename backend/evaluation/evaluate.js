@@ -53,7 +53,9 @@ async function chat(url,workspace,question){
  for(const event of (await res.text()).split('\n\n')){
   if(!event.startsWith('data: '))continue;
   const data=JSON.parse(event.slice(6));
-  if(data.error)throw Error('Chat generation failed');
+  if(data.error){
+   const err=new Error('Chat generation failed');err.providerStatus=data.providerStatus;throw err;
+  }
   if(data.sources){sources=data.sources;retrievalMode=data.retrievalMode;}
   if(data.token)answer+=data.token;
   if(data.done)done=true;
@@ -90,9 +92,14 @@ async function run(){
  const store=require('../src/services/codebaseStore');
  const budget=maxGroqCalls(process.argv);
  report.groqRequestBudget=budget;report.groqRequestsAttempted=0;
+ report.groqRequestCountMethod='Chat attempts: conservative upper bound; one provider request at most per chat, no retries.';
  const missing=['MONGODB_URI','GEMINI_API_KEY'].filter(key=>!process.env[key]);
  const chatUrl=process.argv.find(arg=>arg.startsWith('--chat-url='))?.slice(11);
  if(chatUrl && !process.env.GROQ_API_KEY)missing.push('GROQ_API_KEY');
+ if(chatUrl && (process.env.LLM_BASE_URL || process.env.LLM_MODEL || process.env.LLM_API_KEY)) {
+  report.reason='Live Groq benchmark requires default provider settings; remove optional local-model overrides.';
+  console.log(JSON.stringify(report,null,2));process.exitCode=2;return;
+ }
  if(missing.length){
   report.reason='Missing environment configuration: '+missing.join(', ');
   console.log(JSON.stringify(report,null,2));
@@ -110,8 +117,10 @@ async function run(){
  }
  if(!ready)throw Error('Atlas vector index did not become queryable');
  const results=[];
+ let stopped=false;
  for(const q of dataset.questions){
   const start=Date.now();
+  if(stopped){results.push({id:q.id,error:'Skipped after provider authorization or quota failure'});continue;}
   if(chatUrl&&report.groqRequestsAttempted>=budget){
    results.push({id:q.id,error:'Groq request budget exhausted'});continue;
   }
@@ -120,13 +129,17 @@ async function run(){
    const result=chatUrl?await chat(chatUrl,workspace,q.question):await store.retrieveContext(workspace.id,workspace.accessKey,q.question);
    const scored=metrics(result.sources,q.evidence);
    const citations=result.answer!==undefined?{
-    validReferences:validateAnswer(result.answer,result.sources).valid,
+    guardAccepted:validateAnswer(result.answer,result.sources).valid,
+    validReferences:result.answer.trim()!==ABSTAIN&&validateAnswer(result.answer,result.sources).valid,
     abstained:result.answer.trim()===ABSTAIN,
     citedExpectedEvidence:citationRanges(result.answer).some(ref=>q.evidence.some(target=>ref.path===target.path && ref.startLine<=target.endLine && ref.endLine>=target.startLine)),
     groundedness:'manual review required'
    }:null;
    results.push({id:q.id,question:q.question,expectedAnswer:q.expectedAnswer,retrievalMode:result.retrievalMode,metrics:scored,sources:result.sources.map(s=>s.ref),answer:result.answer,citations,latencyMs:Date.now()-start});
-  }catch{results.push({id:q.id,error:'Question failed'});}
+  }catch(err){
+   stopped=[401,403,429].includes(err.providerStatus);
+   results.push({id:q.id,error:stopped?'Provider HTTP '+err.providerStatus+'; remaining generation stopped':'Question failed'});
+  }
  }
  const hybrid=results.filter(r=>r.retrievalMode==='hybrid'&&r.metrics);
  const aggregate=key=>hybrid.length?hybrid.reduce((sum,r)=>sum+r.metrics[key],0)/hybrid.length:null;
@@ -135,7 +148,7 @@ async function run(){
  if(chatUrl){
   const answers=results.filter(r=>r.citations);
   const unknown=answers.filter(r=>dataset.questions.find(q=>q.id===r.id).evidence.length===0);
-  report.answerQuality={answeredQuestions:answers.length,expectedCitations:answers.filter(r=>r.citations.citedExpectedEvidence).length,unknownQuestionsTested:unknown.length,correctAbstentions:unknown.filter(r=>r.citations.abstained).length,groundedness:'manual review required'};
+  report.answerQuality={answeredQuestions:answers.length,expectedCitations:answers.filter(r=>r.citations.citedExpectedEvidence).length,unknownQuestionsTested:unknown.length,correctAbstentions:unknown.filter(r=>r.citations.abstained).length,answerCorrectness:'manual review required',groundedness:'manual review required'};
  }
  report.results=results;
  console.log(JSON.stringify(report,null,2));

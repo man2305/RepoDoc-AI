@@ -1,7 +1,7 @@
 name: RepoDoc quality checks
 on:
   push:
-    branches: [main, "feat/**"]
+    branches: [main, "feat/**", benchmark-simplification-dec25]
   pull_request:
 jobs:
   backend-tests:
@@ -17,8 +17,6 @@ jobs:
         working-directory: backend
       - run: npm test
         working-directory: backend
-      - name: Python Gemini REST unit tests
-        run: python3 -m unittest discover -s backend/python-service/tests -p 'test_*.py'
   frontend-build:
     runs-on: ubuntu-latest
     steps:

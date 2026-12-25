@@ -5,16 +5,8 @@ const fs=require('node:fs');
 const os=require('node:os');
 const path=require('node:path');
 const AdmZip=require('adm-zip');
-const {detectIntent}=require('../src/utils/chatModifier');
 const {downloadRepo,extractZip,cleanupTempDir}=require('../src/utils/repoProcessor');
 
-test('codebase explanation questions are not README edits',()=>{
- assert.equal(detectIntent('How do I change authentication?'),'question');
- assert.equal(detectIntent('Where is auth implemented?'),'question');
- assert.equal(detectIntent('Find the login middleware'),'question');
- assert.equal(detectIntent('Can you add an API section?'),'modification');
- assert.equal(detectIntent('Update the installation steps'),'modification');
-});
 test('rejects GitHub-like malicious hosts before cloning',async()=>{
  await assert.rejects(downloadRepo('https://github.com.evil.example/user/repo'),/Only GitHub repositories/);
  await assert.rejects(downloadRepo('http://github.com/user/repo'),/Only GitHub repositories/);

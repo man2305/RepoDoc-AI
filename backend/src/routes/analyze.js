@@ -61,7 +61,7 @@ function isValidGitHubUrl(url) {
 
 /**
  * POST /api/analyze
- * Accepts JSON body with { githubUrl, template } or multipart form with ZIP file
+ * Accepts JSON body with { githubUrl } or multipart form with ZIP file
  * Runs full analysis pipeline and returns generated README
  */
 router.post('/analyze',
@@ -98,11 +98,7 @@ router.post('/analyze',
       .isString()
       .trim()
       .notEmpty()
-      .withMessage('githubUrl must be a non-empty string'),
-    body('template')
-      .optional()
-      .isIn(['professional', 'opensource', 'minimal'])
-      .withMessage('template must be professional, opensource, or minimal')
+      .withMessage('githubUrl must be a non-empty string')
   ],
   async (req, res) => {
     const errors = validationResult(req);
@@ -159,23 +155,11 @@ router.post('/analyze',
       }
 
       // Run analysis
-      const template = req.body.template || 'professional';
-      let analysis;
-      let llmError = null;
-
-      try {
-        analysis = await runAnalysis(projectPath, { onProgress });
-      } catch (err) {
-        if (err.message?.includes('429') || err.message?.includes('quota') || err.message?.includes('Too Many Requests')) {
-          llmError = 'LLM API quota exhausted. README generated using deterministic analysis.';
-          analysis = await runAnalysis(projectPath, { skipLlm: true, onProgress });
-        } else {
-          throw err;
-        }
-      }
+      const analysis = await runAnalysis(projectPath, { onProgress });
+      const { llmError } = analysis;
 
       onProgress('Assembling README...', 92);
-      const readme = require('../utils/secretRedaction').redactSecrets(generateReadme(analysis, template));
+      const readme = require('../utils/secretRedaction').redactSecrets(generateReadme(analysis));
 
       // Source repository is available here, before the temporary checkout is removed.
       // Indexing is optional: documentation generation continues if Atlas is not configured.
@@ -208,8 +192,7 @@ router.post('/analyze',
           features: analysis.features,
           apiRoutes: analysis.apiRoutes,
           envVariables: analysis.envVariables,
-          stats: analysis.stats,
-          fileContext: analysis.fileContext
+          stats: analysis.stats
         }
       });
 

@@ -47,3 +47,12 @@ test('chunk cap indexes application source before tests and docs',()=>{
   assert.equal(chunks[0].path,'src/main.js');
  }finally{fs.rmSync(root,{recursive:true,force:true});}
 });
+
+test('chunk character budget preserves the original line range and late evidence',()=>{
+ const {MAX_CHUNK_CHARS}=require('../src/utils/codeChunks');
+ const lines=Array.from({length:90},(_,i)=>'const value'+i+' = "'+'x'.repeat(100)+'";');
+ const chunks=chunkSourceFile({path:'long.js',language:'js',hash:'x',content:lines.join('\n')});
+ assert.ok(chunks.every(c=>c.content.length<=MAX_CHUNK_CHARS));
+ for(const chunk of chunks)assert.equal(chunk.content,lines.slice(chunk.startLine-1,chunk.endLine).join('\n'));
+ assert.equal(chunks.at(-1).endLine,90);
+});

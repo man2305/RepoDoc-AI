@@ -127,25 +127,44 @@ async function authorizeWorkspace(id,accessKey,getCollections=collections){
  return ws;
 }
 
-function mergeRanked(vectorResults,keywordResults,limit=6){
+// Explicit code identifiers are useful lexical signals. Keep the boost bounded
+// so ordinary natural-language queries still primarily use reciprocal rank fusion.
+function queryIdentifiers(question=''){
+ const matches=question.match(/`[A-Za-z_$][\w$]*`|\b[a-z]+(?:[A-Z][a-z0-9]*)+\b|\b[A-Z][A-Z0-9]+(?:_[A-Z0-9]+)+\b|\b[a-z]+(?:_[a-z0-9]+)+\b/g)||[];
+ return [...new Set(matches.map(value=>value.replace(/`/g,'')))].slice(0,8);
+}
+function keywordQuery(question){
+ const words=question.match(/[\w$]+/g)||[];
+ const extras=queryIdentifiers(question).flatMap(value=>value.replace(/([a-z0-9])([A-Z])/g,'$1 $2').split(/[ _]+/));
+ return [...new Set([...words,...extras])].join(' ');
+}
+function mergeRanked(vectorResults,keywordResults,limit=6,question=''){
  const scores=new Map();
  for(const [group,weight] of [[vectorResults,1],[keywordResults,1.1]]){
+  const seen=new Set();
   group.forEach((item,i)=>{
    const id=String(item._id);
-   const existing=scores.get(id)||{document:item,score:0};
+   if(seen.has(id))return;
+   seen.add(id);
+   const existing=scores.get(id)||{document:item,score:0,bestRank:i};
    existing.score+=weight/(60+i+1);
+   existing.bestRank=Math.min(existing.bestRank,i);
    scores.set(id,existing);
   });
  }
- const ranked=Array.from(scores.values()).sort((a,b)=>b.score-a.score).map(x=>x.document);
- // Drop chunks that mostly repeat an already-kept chunk from the same file,
- // so the limited evidence slots cover more distinct code.
+ const identifiers=queryIdentifiers(question);
+ for(const entry of scores.values()){
+  if(!identifiers.length)break;
+  const terms=new Set((entry.document.path+' '+entry.document.content).match(/[A-Za-z_$][\w$]*/g)||[]);
+  entry.score+=0.008*identifiers.filter(id=>terms.has(id)).length/identifiers.length;
+ }
+ const ranked=Array.from(scores.values()).sort((a,b)=>b.score-a.score||a.bestRank-b.bestRank).map(x=>x.document);
  const kept=[];
  for(const document of ranked){
   const duplicate=kept.some(other=>other.path===document.path
    && Number.isFinite(other.startLine)&&Number.isFinite(document.startLine)
    && Math.min(other.endLine,document.endLine)-Math.max(other.startLine,document.startLine)+1
-      > Math.min(other.endLine-other.startLine,document.endLine-document.startLine)/2);
+      > Math.min(other.endLine-other.startLine+1,document.endLine-document.startLine+1)/2);
   if(!duplicate)kept.push(document);
   if(kept.length>=limit)break;
  }
@@ -156,21 +175,15 @@ function formatEvidence(rows){
  const sources=[];
  for(const item of rows){
   const full=redactSecrets(item.content);
-  const content=full.slice(0,2600);
-  const endLine=full.length>2600?Math.min(item.endLine,item.startLine+content.split('\n').length-1):item.endLine;
+  const maxChars=4000; // accommodate complete newly indexed chunks
+  let content=full.slice(0,maxChars);
+  if(full.length>maxChars && content.lastIndexOf('\n')>0)content=content.slice(0,content.lastIndexOf('\n'));
+  const endLine=full.length>maxChars?Math.min(item.endLine,item.startLine+content.split('\n').length-1):item.endLine;
   const ref=item.path+':L'+item.startLine+'-L'+endLine;
   fileContext[ref]=content;
   sources.push({path:item.path,startLine:item.startLine,endLine,ref});
  }
  return {fileContext,sources};
-}
-
-// Add code identifiers from the question to keyword search, so a question
-// naming authorizeWorkspace or MAX_CODE_CHUNKS matches that exact code.
-function keywordQuery(question){
- const identifiers=question.match(/`([^`]+)`|\b[a-z]+(?:[A-Z][a-z0-9]*)+\b|\b[A-Z][A-Z0-9]+(?:_[A-Z0-9]+)+\b|\b[a-z]+(?:_[a-z0-9]+)+\b/g)||[];
- const terms=identifiers.map(term=>term.replace(/`/g,''));
- return terms.length?question+' '+Array.from(new Set(terms)).join(' '):question;
 }
 
 async function retrieveContext(workspaceId,accessKey,question,{getCollections=collections,embed=embedText}={}){
@@ -180,31 +193,32 @@ async function retrieveContext(workspaceId,accessKey,question,{getCollections=co
  const workspace=await authorizeWorkspace(workspaceId,accessKey,getCollections);
  const {chunks}=await getCollections();
  workspaceId=workspace.workspaceId;
- let vectorRows=[];
- let warning=null;
- try {
-  const queryVector=await embed(question,'RETRIEVAL_QUERY');
-  vectorRows=await chunks.aggregate([
-   {$vectorSearch:{index:INDEX_NAME,path:'embedding',queryVector,numCandidates:150,limit:15,filter:{workspaceId}}},
-   {$project:{path:1,content:1,startLine:1,endLine:1,workspaceId:1,score:{$meta:'vectorSearchScore'}}}
-  ]).toArray();
- }catch(error){
-  // Only lexical search remains available when the Atlas vector index is absent/unavailable.
-  console.warn('Vector Search unavailable');
-  warning='Vector index unavailable; using keyword retrieval only';
- }
- let keywordRows=[];
- let keywordFailed=false;
- try {
-  keywordRows=await chunks.find({workspaceId,$text:{$search:keywordQuery(question)}})
-   .project({path:1,content:1,startLine:1,endLine:1,workspaceId:1,score:{$meta:'textScore'}}).sort({score:{$meta:'textScore'}}).limit(15).toArray();
- }catch(error){keywordFailed=true;console.warn('Text search unavailable');}
- if(warning&&keywordFailed)throw new Error('Codebase retrieval unavailable');
- if(keywordFailed)warning='Keyword retrieval unavailable; using vector retrieval only';
- vectorRows=vectorRows.filter(row=>row.workspaceId===workspaceId);
- keywordRows=keywordRows.filter(row=>row.workspaceId===workspaceId);
- const merged=mergeRanked(vectorRows,keywordRows);
- return {...formatEvidence(merged),vectorCount:vectorRows.length,retrievalMode:keywordFailed?'vector-only':warning?'keyword-only':'hybrid',warning,sourceUrl:workspace.sourceUrl||null};
+ // The lexical query does not depend on the query embedding. Run both in
+ // parallel, with independent fallbacks and the same authorized workspace.
+ const [vector,keyword]=await Promise.allSettled([
+  (async()=>{
+   const queryVector=await embed(question,'RETRIEVAL_QUERY');
+   return chunks.aggregate([
+    {$vectorSearch:{index:INDEX_NAME,path:'embedding',queryVector,numCandidates:200,limit:20,filter:{workspaceId}}},
+    {$project:{path:1,content:1,startLine:1,endLine:1,workspaceId:1,score:{$meta:'vectorSearchScore'}}}
+   ]).toArray();
+  })(),
+  (async()=>{
+   const query=keywordQuery(question);
+   if(!query)return [];
+   return chunks.find({workspaceId,$text:{$search:query}})
+    .project({path:1,content:1,startLine:1,endLine:1,workspaceId:1,score:{$meta:'textScore'}})
+    .sort({score:{$meta:'textScore'}}).limit(20).toArray();
+  })()
+ ]);
+ if(vector.status==='rejected'&&keyword.status==='rejected')throw new Error('Codebase retrieval unavailable');
+ const vectorRows=(vector.status==='fulfilled'?vector.value:[]).filter(row=>row.workspaceId===workspaceId);
+ const keywordRows=(keyword.status==='fulfilled'?keyword.value:[]).filter(row=>row.workspaceId===workspaceId);
+ const retrievalMode=vector.status==='rejected'?'keyword-only':keyword.status==='rejected'?'vector-only':'hybrid';
+ const warning=retrievalMode==='keyword-only'?'Vector index unavailable; using keyword retrieval only':
+  retrievalMode==='vector-only'?'Keyword retrieval unavailable; using vector retrieval only':null;
+ const merged=mergeRanked(vectorRows,keywordRows,6,question);
+ return {...formatEvidence(merged),vectorCount:vectorRows.length,retrievalMode,warning,sourceUrl:workspace.sourceUrl||null};
 }
 
 async function verifyConnectivity(){
@@ -214,4 +228,4 @@ async function verifyConnectivity(){
   return true;
 }
 
-module.exports={authorizeWorkspace,enabled,embedText,chunkEmbeddingText,keywordQuery,indexRepository,retrieveContext,mergeRanked,formatEvidence,verifyConnectivity,toStoredChunk,DEFAULT_MAX_CHUNKS};
+module.exports={authorizeWorkspace,enabled,embedText,chunkEmbeddingText,keywordQuery,queryIdentifiers,indexRepository,retrieveContext,mergeRanked,formatEvidence,verifyConnectivity,toStoredChunk,DEFAULT_MAX_CHUNKS};

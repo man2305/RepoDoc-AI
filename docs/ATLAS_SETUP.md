@@ -24,5 +24,5 @@ This project uses the **existing MongoDB Atlas cluster** for code embeddings. Ve
 - Atlas indexing requires a tier/configuration that supports Vector Search; index readiness may take some time.
 - This is a minimal demo-ready integration. It is **not a replacement for full user authentication or tenant authorization**. Do not upload private repositories or secrets to an untrusted public deployment.
 - Source files are sent to the configured embedding provider; ensure you have permission to process them.
-- Maximum 60 chunks by default; large repositories may be partially indexed. Increase \`MAX_CODE_CHUNKS\` cautiously.
+- Maximum 120 chunks by default; large repositories may be partially indexed. Increase \`MAX_CODE_CHUNKS\` cautiously.
 - No embeddings are stored in GitHub. Actual integration tests require your Atlas credentials and Gemini API key in a trusted environment.

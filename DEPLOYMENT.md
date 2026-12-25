@@ -27,7 +27,7 @@
    - **Runtime:** Node
    - **Build Command:**
      ```
-     npm install
+     npm ci
      ```
    - **Start Command:**
      ```
@@ -135,13 +135,13 @@ CORS_ORIGIN=https://repodoc-frontend.vercel.app
 ## Troubleshooting
 
 ### Backend Issues
-- **Build fails:** Check Node.js version in Render (should be 18+)
+- **Build fails:** Check Node.js version in Render (should be 22+)
 - **MongoDB connection error:** Verify `MONGODB_URI` and IP whitelist in MongoDB Atlas
 - **CORS errors:** Ensure `CORS_ORIGIN` matches your Vercel URL exactly
 
 ### Frontend Issues
 - **API calls fail:** Verify `VITE_API_URL` is set correctly
-- **Build fails:** Check Node.js version (should be 18+)
+- **Build fails:** Check Node.js version (should be 22+)
 
 ### Common Issues
 - **502 Bad Gateway:** Backend may be cold-starting (Render free tier), wait 30-60 seconds

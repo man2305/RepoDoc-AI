@@ -2,8 +2,8 @@ import { useState, useCallback, useEffect, useRef } from 'react'
 import { useDropzone } from 'react-dropzone'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import DiffPreview from './components/DiffPreview'
 import './App.css'
+import { consumeChatStream } from './utils/chatStream.js'
 
 const ANALYZE_TIMEOUT = 180000
 // Vercel builds without VITE_API_URL must still reach the deployed API.
@@ -97,7 +97,6 @@ function App() {
   const [error, setError] = useState(null)
   const saved = loadSavedReadme()
   const [result, setResult] = useState(saved ? { readme: saved.readme } : null)
-  const [template, setTemplate] = useState('professional')
   const [progress, setProgress] = useState('')
   const [theme, setTheme] = useState(() => {
     if (typeof window !== 'undefined') {
@@ -107,15 +106,12 @@ function App() {
   })
   const [previewMode, setPreviewMode] = useState('rendered')
   const [editedReadme, setEditedReadme] = useState(saved ? saved.editedReadme || '' : '')
-  const [pendingReadme, setPendingReadme] = useState('')
-  const [oldReadmeForDiff, setOldReadmeForDiff] = useState('')
   const [copied, setCopied] = useState(false)
   const [chatOpen, setChatOpen] = useState(false)
   const [chatMessages, setChatMessages] = useState([])
   const [chatInput, setChatInput] = useState('')
   const [chatLoading, setChatLoading] = useState(false)
   const [llmWarning, setLlmWarning] = useState('')
-  const [quotaExhausted, setQuotaExhausted] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
   const [exportState, setExportState] = useState({ token: '', owner: '', repo: '', branch: '' })
   const [exportLoading, setExportLoading] = useState(false)
@@ -203,7 +199,7 @@ function App() {
         response = await fetch(`${API_BASE}/api/analyze`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ githubUrl: githubUrl.trim(), template, jobId }),
+          body: JSON.stringify({ githubUrl: githubUrl.trim(), jobId }),
           signal: controller.signal
         })
       } else {
@@ -213,7 +209,6 @@ function App() {
         setProgress('Uploading ZIP file...')
         const formData = new FormData()
         formData.append('repo', zipFile)
-        formData.append('template', template)
         formData.append('jobId', jobId)
         response = await fetch(`${API_BASE}/api/analyze`, {
           method: 'POST',
@@ -237,7 +232,6 @@ function App() {
       setResult(data)
       if (data.llmError) {
         setLlmWarning(data.llmError)
-        setQuotaExhausted(true)
       }
     } catch (err) {
       if (err.name === 'AbortError') {
@@ -256,7 +250,7 @@ function App() {
   }
 
   const handleDownload = () => {
-    const content = previewMode === 'edit' ? editedReadme : result?.readme
+    const content = editedReadme || result?.readme
     if (!content) return
     const blob = new Blob([content], { type: 'text/markdown' })
     const url = URL.createObjectURL(blob)
@@ -277,13 +271,10 @@ function App() {
     setProgress('')
     setPreviewMode('rendered')
     setEditedReadme('')
-    setPendingReadme('')
-    setOldReadmeForDiff('')
     setChatOpen(false)
     setChatMessages([])
     setChatInput('')
     setLlmWarning('')
-    setQuotaExhausted(false)
     setExportOpen(false)
     setExportResult(null)
     setExportError('')
@@ -308,7 +299,7 @@ function App() {
       setExportError('Token, owner, and repo are required.')
       return
     }
-    const content = previewMode === 'edit' ? editedReadme : result?.readme
+    const content = editedReadme || result?.readme
     if (!content) return
 
     setExportLoading(true)
@@ -383,101 +374,28 @@ function App() {
         streaming: true,
       }])
 
-      const reader = response.body.getReader()
-      const decoder = new TextDecoder()
-      let buffer = ''
       let content = ''
-      let responseType = 'answer'
-      let retrievedSources = []
-      let gotFinal = false
-
-      while (true) {
-        const { done, value } = await reader.read()
-        if (done) break
-        buffer += decoder.decode(value, { stream: true })
-
-        let idx
-        while ((idx = buffer.indexOf('\n\n')) !== -1) {
-          const event = buffer.slice(0, idx)
-          buffer = buffer.slice(idx + 2)
-          const line = event.trim()
-          if (!line.startsWith('data:')) continue
-          const payload = line.slice(5).trim()
-          if (!payload) continue
-
-          if (payload === '[DONE]') continue
-
-          try {
-            const data = JSON.parse(payload)
-
-            if (data.type) {
-              responseType = data.type
-            }
-            if (Array.isArray(data.sources)) {
-              retrievedSources = data.sources
-              setChatMessages(prev => prev.map(m => m.id === streamId ? { ...m, sources: retrievedSources } : m))
-            }
-            if (data.token) {
-              content += data.token
-              updateStreamingMessage(content)
-            }
-            if (data.error) {
-              gotFinal = true
-              updateStreamingMessage(`Error: ${data.error}`)
-              break
-            }
-            if (data.final) {
-              gotFinal = true
-              const modified = data.final || content
-              if (modified.length < 50 || !modified.includes('#')) {
-                updateStreamingMessage('The AI returned an incomplete response. Please try again.')
-              } else {
-                setOldReadmeForDiff(currentReadme)
-                setPendingReadme(modified)
-                updateStreamingMessage('Here\'s the proposed change. Review the diff below, then Apply or Discard.')
-                setChatMessages(prev => prev.map(m =>
-                  m.id === streamId ? { ...m, hasPending: true, streaming: false } : m
-                ))
-                setPreviewMode('diff')
-              }
-            }
-            if (data.done) {
-              gotFinal = true
-            }
-          } catch {}
+      await consumeChatStream(response.body, data => {
+        if (Array.isArray(data.sources)) {
+          setChatMessages(prev => prev.map(m => m.id === streamId ? { ...m, sources: data.sources, warning: data.warning } : m))
         }
-        if (gotFinal) break
-      }
-
-      if (!gotFinal) {
-        updateStreamingMessage('The AI response was interrupted. Please try again.')
-      }
+        if (data.token) {
+          content += data.token
+          updateStreamingMessage(content)
+        }
+      })
     } catch (err) {
       setChatMessages(prev => prev.map(m =>
         m.id === streamId ? { ...m, content: `Error: ${err.message}`, streaming: false } : m
       ).concat(prev.some(m => m.id === streamId) ? [] : [{ role: 'assistant', content: `Error: ${err.message}` }]))
     } finally {
+      setChatMessages(prev => prev.map(m => m.id === streamId ? { ...m, streaming: false } : m))
       setChatLoading(false)
     }
   }
 
-  const handleApplyPending = () => {
-    setEditedReadme(pendingReadme)
-    setPendingReadme('')
-    setOldReadmeForDiff('')
-    setPreviewMode('rendered')
-    setChatMessages(prev => [...prev, { role: 'user', content: 'Applied' }])
-  }
-
-  const handleDiscardPending = () => {
-    setPendingReadme('')
-    setOldReadmeForDiff('')
-    setPreviewMode('rendered')
-    setChatMessages(prev => [...prev, { role: 'user', content: 'Discarded' }])
-  }
-
   const handleCopy = async () => {
-    const content = previewMode === 'edit' ? editedReadme : result?.readme
+    const content = editedReadme || result?.readme
     if (!content) return
     try {
       await navigator.clipboard.writeText(content)
@@ -496,7 +414,7 @@ function App() {
   }
 
   const handlePreviewModeChange = (mode) => {
-    if (mode === 'edit' && previewMode !== 'edit') {
+    if (mode === 'edit' && !editedReadme) {
       setEditedReadme(result?.readme || '')
     }
     setPreviewMode(mode)
@@ -593,19 +511,6 @@ function App() {
               </div>
             )}
 
-            <div className="template-select">
-              <label>Template</label>
-              <select
-                value={template}
-                onChange={(e) => setTemplate(e.target.value)}
-                disabled={loading}
-              >
-                <option value="professional">Professional</option>
-                <option value="opensource">Open Source</option>
-                <option value="minimal">Minimal</option>
-              </select>
-            </div>
-
             {error && (
               <div className="error-message">
                 <span className="error-icon">
@@ -668,14 +573,6 @@ function App() {
                     >
                       Edit
                     </button>
-                    {pendingReadme && (
-                      <button
-                        className={`preview-toggle-btn ${previewMode === 'diff' ? 'active' : ''}`}
-                        onClick={() => setPreviewMode('diff')}
-                      >
-                        Diff
-                      </button>
-                    )}
                   </div>
                 </div>
                 <div className="result-actions">
@@ -748,23 +645,13 @@ function App() {
               {previewMode === 'edit' && (
                 <div className="readme-editor">
                   <textarea
-                    value={pendingReadme || editedReadme}
+                    value={editedReadme}
                     onChange={(e) => {
-                      if (pendingReadme) {
-                        setPendingReadme(e.target.value)
-                      } else {
-                        setEditedReadme(e.target.value)
-                      }
+                      setEditedReadme(e.target.value)
                     }}
                     spellCheck={false}
                   />
                 </div>
-              )}
-              {previewMode === 'diff' && pendingReadme && (
-                <DiffPreview
-                  oldText={oldReadmeForDiff || editedReadme || result?.readme || ''}
-                  newText={pendingReadme}
-                />
               )}
             </div>
 
@@ -772,44 +659,16 @@ function App() {
               <div className="chat-panel">
                 <div className="chat-header">
                   <ChatIcon />
-                  <span>Modify README</span>
+                  <span>Repository Q&A</span>
                 </div>
-                {quotaExhausted && (
-                  <div className="chat-quota-warning">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
-                      <line x1="12" y1="9" x2="12" y2="13" />
-                      <line x1="12" y1="17" x2="12.01" y2="17" />
-                    </svg>
-                    <span>AI quota exhausted. Using limited offline mode. Full AI returns tomorrow.</span>
-                  </div>
-                )}
                 <div className="chat-messages" ref={chatMessagesRef}>
                   {chatMessages.length === 0 && (
                     <div className="chat-empty">
-                      <p>{quotaExhausted ? 'Offline commands available:' : 'Ask about the codebase or modify the README'}</p>
+                      <p>{result?.codebase?.status === 'ready' ? 'Ask a question about the indexed source code.' : 'Ask a question about the generated README.'}</p>
                       <div className="chat-suggestions">
-                        {quotaExhausted ? (
-                          <>
-                            <button onClick={() => { setChatInput('What sections are in this README?') }}>List sections</button>
-                            <button onClick={() => { setChatInput('Add a badges section at the top') }}>Add badges</button>
-                            <button onClick={() => { setChatInput('Remove the License section') }}>Remove section</button>
-                            <button onClick={() => { setChatInput('Put Features before Overview') }}>Reorder sections</button>
-                            <button onClick={() => { setChatInput("Replace 'Project' with 'My App'") }}>Replace text</button>
-                            <button onClick={() => { setChatInput('Make it shorter') }}>Shorten</button>
-                            <button onClick={() => { setChatInput('Add a section called Deployment Guide') }}>Add section</button>
-                            <button onClick={() => { setChatInput('Expand the Features section') }}>Expand section</button>
-                          </>
-                        ) : (
-                          <>
-                            <button onClick={() => { setChatInput('What sections are in this README?') }}>List sections</button>
-                            <button onClick={() => { setChatInput('What tech stack is used?') }}>Tech stack?</button>
-                            <button onClick={() => { setChatInput('Rewrite the overview to be more professional') }}>Rewrite overview</button>
-                            <button onClick={() => { setChatInput('Add a badges section at the top') }}>Add badges</button>
-                            <button onClick={() => { setChatInput('Make it shorter and more concise') }}>Shorten</button>
-                            <button onClick={() => { setChatInput('Add a section called Deployment Guide') }}>Add section</button>
-                          </>
-                        )}
+                        <button onClick={() => setChatInput('What tech stack is used?')}>Tech stack?</button>
+                        <button onClick={() => setChatInput('How does authentication work?')}>Authentication?</button>
+                        <button onClick={() => setChatInput('How is the project organized?')}>Architecture?</button>
                       </div>
                     </div>
                   )}
@@ -817,6 +676,7 @@ function App() {
                     <div key={msg.id || i} className={`chat-message ${msg.role}`}>
                       <div className={`chat-bubble ${msg.streaming ? 'streaming' : ''}`}>
                         <ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml components={{ img: () => null }}>{msg.content}</ReactMarkdown>
+                        {msg.warning && <p>{msg.warning}</p>}
                         {Array.isArray(msg.sources) && msg.sources.length > 0 && (
                           <div className="codebase-sources" style={{marginTop:12,fontSize:12}}>
                             <strong>Retrieved sources</strong>
@@ -827,12 +687,6 @@ function App() {
                         )}
                         {msg.streaming && <span className="stream-cursor"></span>}
                       </div>
-                      {msg.hasPending && pendingReadme && (
-                        <div className="pending-actions">
-                          <button onClick={handleApplyPending} className="dot-btn dot-apply" title="Apply" />
-                          <button onClick={handleDiscardPending} className="dot-btn dot-discard" title="Discard" />
-                        </div>
-                      )}
                     </div>
                   ))}
                   {chatLoading && !chatMessages.some(m => m.streaming) && (
@@ -851,7 +705,7 @@ function App() {
                     value={chatInput}
                     onChange={(e) => setChatInput(e.target.value)}
                     onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleChatSend() } }}
-                    placeholder="e.g. Add a MIT license badge..."
+                    placeholder="Ask about the repository..."
                     disabled={chatLoading}
                   />
                   <button onClick={handleChatSend} disabled={chatLoading || !chatInput.trim()} className="chat-send-btn">

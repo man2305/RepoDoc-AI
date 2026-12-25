@@ -9,7 +9,6 @@ const cors = require('cors');
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
-const { spawn } = require('child_process');
 const healthRoutes = require('./routes/health');
 const analyzeRoutes = require('./routes/analyze');
 const chatRoutes = require('./routes/chat');
@@ -28,45 +27,6 @@ const tempDir = path.join(__dirname, '../temp');
 const uploadsDir = path.join(tempDir, 'uploads');
 if (!fs.existsSync(tempDir)) fs.mkdirSync(tempDir, { recursive: true });
 if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
-
-// ============================================================
-// Spawn Python LLM service
-// ============================================================
-function startPythonService() {
-  const pythonDir = path.join(__dirname, '../python-service');
-  const venvPythonLinux = path.join(__dirname, '../venv/bin/python');
-  const venvPythonWin = path.join(__dirname, '../venv/Scripts/python.exe');
-  const pythonExe = process.platform === 'win32'
-    ? (fs.existsSync(venvPythonWin) ? venvPythonWin : 'python')
-    : (fs.existsSync(venvPythonLinux) ? venvPythonLinux : 'python3');
-
-  console.log(`Starting Python LLM service with: ${pythonExe}`);
-  const pythonProcess = spawn(pythonExe, ['app.py'], {
-    cwd: pythonDir,
-    stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env },
-  });
-
-  pythonProcess.stdout.on('data', (data) => {
-    console.log(`[Python] ${data.toString().trim()}`);
-  });
-
-  pythonProcess.stderr.on('data', (data) => {
-    console.error(`[Python] ${data.toString().trim()}`);
-  });
-
-  pythonProcess.on('error', (err) => {
-    console.error('Failed to start Python service:', err.message);
-  });
-
-  pythonProcess.on('exit', (code) => {
-    console.log(`Python service exited with code ${code}`);
-  });
-
-  return pythonProcess;
-}
-
-let pythonProc = null;
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -124,7 +84,6 @@ server.on('upgrade', handleUpgrade);
 
 server.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);
-  pythonProc = startPythonService();
   // Optional single-shot diagnostics: never expose connection strings or API keys.
   if (process.env.RAG_STARTUP_CHECK === '1') {
     const { enabled, verifyConnectivity } = require('./services/codebaseStore');
@@ -143,11 +102,9 @@ server.listen(PORT, () => {
 
 // Graceful shutdown
 process.on('SIGTERM', () => {
-  if (pythonProc) pythonProc.kill();
   process.exit(0);
 });
 process.on('SIGINT', () => {
-  if (pythonProc) pythonProc.kill();
   process.exit(0);
 });
 

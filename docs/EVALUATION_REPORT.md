@@ -269,3 +269,41 @@ For this revision, use only the single final 25-question run. Retrieval-only
 experiments do not consume Groq calls but use separate Gemini/Atlas resources.
 Evaluate answer correctness and grounding manually against the source,
 including failed requests in end-to-end accuracy, and publish denominators.
+
+## 2026-12-25 — live Atlas retrieval, partial Groq generation (Node-only revision)
+
+Implementation commit: `60cffc8e3e22c7a9b6b98d29e7b5e56b6a4b9277`.
+The same frozen labelled source commit was indexed: `a3c76223c990d8601406c4a39e7362df45e4c475`.
+The benchmark intentionally asks questions about that historical repository version
+(including its then-existing Flask service), not the new implementation itself.
+
+- Real Gemini: 120 document embeddings, 25 query embeddings, 768 dimensions.
+- Real Atlas: isolated test database, vector and keyword indexes; all 120 chunks
+  verified visible. Native Node driver SRV resolution was blocked by DNS, so real
+  Atlas candidate queries were run through the connected Atlas transport. The
+  production Node retrieval/ranking/evidence functions were used with those
+  candidates and an injected test workspace. This is not a native-driver
+  end-to-end workspace authorization or latency benchmark.
+- Same frozen source, same cap, same candidate rankings and same postprocessing
+  for the three modes below; no benchmark-tuned changes were made.
+
+| Retrieval method | Precision@5 | Recall@5 | MRR |
+| --- | ---: | ---: | ---: |
+| Vector only | 0.2727 | 0.9621 | 0.8561 |
+| Keyword only | 0.1818 | 0.7121 | 0.5583 |
+| Hybrid RRF | 0.2455 | 0.8788 | 0.8220 |
+
+All 25 retrieval queries completed; 22 answerable questions scored. Ingestion
+coverage was 32/32 labelled evidence spans. Vector-only outperformed hybrid on
+this dataset; confirm on an independent holdout before changing defaults.
+
+The actual Express chat route was exercised with pre-retrieved evidence and the
+live Groq client. Of 25 planned generation questions, two completed; Q03 returned
+HTTP 429, and the remaining 22 were skipped to preserve the request budget. There
+were three Groq attempts, no retries. Both completed answers matched the core
+expected answer and had valid citation ranges, but only one cited expected
+evidence. Manual review found incomplete or misplaced semantic citations in both;
+overall correctness, groundedness and abstention accuracy remain unestablished.
+The success coverage is 2/25, not a 100% end-to-end answer score.
+
+See [sanitized per-question results](../backend/evaluation/results/live-atlas-2026-12-25.json).

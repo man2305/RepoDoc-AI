@@ -64,9 +64,10 @@ function loadSavedReadme() {
       localStorage.removeItem(STORAGE_KEY)
       return null
     }
+    if (typeof saved.readme !== 'string' || !Number.isFinite(saved.timestamp)) return null
+    if (saved.version !== 2 && saved.editedReadme === '') saved.editedReadme = null
     return saved
   } catch {
-    localStorage.removeItem(STORAGE_KEY)
     return null
   }
 }
@@ -80,12 +81,12 @@ function App() {
   const [progress, setProgress] = useState('')
   const [theme, setTheme] = useState(() => {
     if (typeof window !== 'undefined') {
-      return localStorage.getItem('repodoc-theme') || 'light'
+      try { return localStorage.getItem('repodoc-theme') || 'light' } catch {}
     }
     return 'light'
   })
   const [previewMode, setPreviewMode] = useState('rendered')
-  const [editedReadme, setEditedReadme] = useState(saved ? saved.editedReadme || '' : '')
+  const [editedReadme, setEditedReadme] = useState(saved?.editedReadme ?? null)
   const [copied, setCopied] = useState(false)
   const [chatOpen, setChatOpen] = useState(false)
   const [chatMessages, setChatMessages] = useState([])
@@ -107,16 +108,17 @@ function App() {
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme)
-    localStorage.setItem('repodoc-theme', theme)
+    try { localStorage.setItem('repodoc-theme', theme) } catch {}
   }, [theme])
 
   useEffect(() => {
     if (result?.readme) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        version: 2,
         readme: result.readme,
         editedReadme,
         timestamp: Date.now(),
-      }))
+      })) } catch {}
     }
   }, [result, editedReadme])
 
@@ -148,7 +150,7 @@ function App() {
           }
         } catch {}
       }
-      ws.onerror = () => { ws = null }
+      ws.onerror = () => { ws?.close() }
     } catch {
       ws = null
     }
@@ -163,8 +165,6 @@ function App() {
         body: JSON.stringify({ githubUrl: githubUrl.trim(), jobId }),
         signal: controller.signal
       })
-
-      clearTimeout(timeoutId)
 
       const data = await response.json()
 
@@ -197,7 +197,7 @@ function App() {
   }
 
   const handleDownload = () => {
-    const content = editedReadme || result?.readme
+    const content = editedReadme ?? result?.readme
     if (!content) return
     const blob = new Blob([content], { type: 'text/markdown' })
     const url = URL.createObjectURL(blob)
@@ -216,7 +216,7 @@ function App() {
     setResult(null)
     setProgress('')
     setPreviewMode('rendered')
-    setEditedReadme('')
+    setEditedReadme(null)
     setChatOpen(false)
     setChatMessages([])
     setChatInput('')
@@ -224,7 +224,7 @@ function App() {
     setExportOpen(false)
     setExportResult(null)
     setExportError('')
-    localStorage.removeItem(STORAGE_KEY)
+    try { localStorage.removeItem(STORAGE_KEY) } catch {}
   }
 
   const openExport = () => {
@@ -245,7 +245,7 @@ function App() {
       setExportError('Token, owner, and repo are required.')
       return
     }
-    const content = editedReadme || result?.readme
+    const content = editedReadme ?? result?.readme
     if (!content) return
 
     setExportLoading(true)
@@ -281,7 +281,7 @@ function App() {
     const msg = chatInput.trim()
     if (!msg || chatLoading) return
 
-    const currentReadme = editedReadme || result?.readme
+    const currentReadme = editedReadme ?? result?.readme
     if (!currentReadme) return
 
     const userMessage = { role: 'user', content: msg }
@@ -341,7 +341,7 @@ function App() {
   }
 
   const handleCopy = async () => {
-    const content = editedReadme || result?.readme
+    const content = editedReadme ?? result?.readme
     if (!content) return
     try {
       await navigator.clipboard.writeText(content)
@@ -360,7 +360,7 @@ function App() {
   }
 
   const handlePreviewModeChange = (mode) => {
-    if (mode === 'edit' && !editedReadme) {
+    if (mode === 'edit' && editedReadme === null) {
       setEditedReadme(result?.readme || '')
     }
     setPreviewMode(mode)
@@ -513,7 +513,7 @@ function App() {
                     </svg>
                     Export to GitHub
                   </button>
-                  <button onClick={handleReset} className="reset-btn">
+                  <button onClick={handleReset} disabled={chatLoading || exportLoading} className="reset-btn">
                     New Analysis
                   </button>
               </div>
@@ -532,18 +532,18 @@ function App() {
 
             {previewMode === 'rendered' && (
                 <div className="readme-preview">
-                  <ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml components={{ img: () => null }}>{editedReadme || result.readme}</ReactMarkdown>
+                  <ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml components={{ img: () => null }}>{editedReadme ?? result.readme}</ReactMarkdown>
                 </div>
               )}
               {previewMode === 'raw' && (
                 <div className="readme-raw">
-                  <pre><code>{editedReadme || result.readme}</code></pre>
+                  <pre><code>{editedReadme ?? result.readme}</code></pre>
                 </div>
               )}
               {previewMode === 'edit' && (
                 <div className="readme-editor">
                   <textarea
-                    value={editedReadme}
+                    value={editedReadme ?? ''}
                     onChange={(e) => {
                       setEditedReadme(e.target.value)
                     }}

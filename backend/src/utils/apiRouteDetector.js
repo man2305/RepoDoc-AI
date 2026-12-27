@@ -85,7 +85,7 @@ function detectExpressRoutes(content, filePath) {
     const endpoint = match[2];
     
     // Skip health check and static routes
-    if (endpoint === '/' || endpoint === '/*') continue;
+    if (!endpoint.startsWith('/') || endpoint === '/*') continue;
     
     routes.push({
       method,
@@ -240,32 +240,33 @@ function detectGoRoutes(content, filePath) {
  * @param {string} projectPath - Path to project root
  * @returns {Object} Mapping from router variable name to mount prefix
  */
-function detectMountPrefixes(projectPath) {
-  const prefixes = {};
-
-  // Common server file locations
-  const serverFiles = [
-    'src/server.js', 'src/app.js', 'src/index.js',
-    'server.js', 'app.js', 'index.js',
-    'src/main.js', 'src/main.ts',
-  ];
-
-  for (const file of serverFiles) {
-    const fullPath = path.join(projectPath, file);
-    const content = readFileContent(fullPath);
+function detectMountPrefixes(files) {
+  const prefixes = new Map();
+  const known = new Set(files);
+  for (const file of files) {
+    if (!/\.[jt]sx?$/.test(file)) continue;
+    const content = readFileContent(file);
     if (!content) continue;
-
-    let match;
-    EXPRESS_MOUNT_REGEX.lastIndex = 0;
-    while ((match = EXPRESS_MOUNT_REGEX.exec(content)) !== null) {
-      const prefix = match[1];
-      const varName = match[2];
-      // Skip non-route imports (express, cors, helmet, etc.)
-      if (['express', 'cors', 'helmet', 'morgan', 'bodyParser', 'json', 'urlencoded'].includes(varName)) continue;
-      prefixes[varName] = prefix;
+    const imports = new Map();
+    const requirePattern = /\b(?:const|let|var)\s+(\w+)\s*=\s*require\(\s*['"]([^'"]+)['"]\s*\)/g;
+    const importPattern = /\bimport\s+(\w+)\s+from\s*['"]([^'"]+)['"]/g;
+    for (const pattern of [requirePattern, importPattern]) {
+      for (const [, name, spec] of content.matchAll(pattern)) {
+        if (!spec.startsWith('.')) continue;
+        const target = path.resolve(path.dirname(file), spec);
+        const options = [target, ...['.js','.ts','.jsx','.tsx'].map(ext => target + ext),
+          ...['index.js','index.ts','index.jsx','index.tsx'].map(name => path.join(target, name))];
+        const resolved = options.find(option => known.has(option));
+        if (resolved) imports.set(name, resolved);
+      }
+    }
+    for (const [, prefix, name] of content.matchAll(EXPRESS_MOUNT_REGEX)) {
+      const target = imports.get(name);
+      if (!target) continue;
+      if (!prefixes.has(target)) prefixes.set(target, new Set());
+      prefixes.get(target).add(prefix.replace(/\/$/, ''));
     }
   }
-
   return prefixes;
 }
 
@@ -278,19 +279,8 @@ function detectApiRoutes(projectPath) {
   const allRoutes = [];
   const seenRoutes = new Set();
 
-  // Detect mount prefixes from server file
-  const mountPrefixes = detectMountPrefixes(projectPath);
-  
-  const routePatterns = [
-    '**/routes/**',
-    '**/controllers/**',
-    '**/api/**',
-    '**/routers/**',
-    '**/views/**',
-    '**/handlers/**',
-    '**/endpoints/**'
-  ];
-  
+  projectPath = path.resolve(projectPath);
+  const files = [];
   const sourceExtensions = ['.js', '.jsx', '.ts', '.tsx', '.py', '.java', '.go', '.rb'];
   
   /**
@@ -302,59 +292,22 @@ function detectApiRoutes(projectPath) {
       const items = fs.readdirSync(dir);
       
       for (const item of items) {
-        if (['node_modules', '.git', 'dist', 'build', 'coverage', '__pycache__', 'venv'].includes(item)) {
+        if (['node_modules', '.git', 'dist', 'build', 'coverage', '__pycache__', 'venv', 'test', 'tests', '__tests__', 'evaluation'].includes(item)) {
           continue;
         }
         
         const itemPath = path.join(dir, item);
         
         try {
-          const stat = fs.statSync(itemPath);
+          const stat = fs.lstatSync(itemPath);
           
           if (stat.isDirectory()) {
             walkDir(itemPath);
           } else if (stat.isFile()) {
             const ext = path.extname(item).toLowerCase();
-            if (!sourceExtensions.includes(ext)) continue;
+            if (!sourceExtensions.includes(ext) || /\.(?:test|spec)\.[jt]sx?$/i.test(item)) continue;
             
-            const relativePath = path.relative(projectPath, itemPath).replace(/\\/g, '/');
-            const content = readFileContent(itemPath);
-            if (!content) continue;
-            
-            let routes = [];
-            
-            // Detect routes based on file type
-            if (ext === '.js' || ext === '.ts' || ext === '.jsx' || ext === '.tsx') {
-              routes = detectExpressRoutes(content, relativePath);
-            } else if (ext === '.py') {
-              routes = detectFlaskRoutes(content, relativePath);
-            } else if (ext === '.java') {
-              routes = detectSpringRoutes(content, relativePath);
-            } else if (ext === '.go') {
-              routes = detectGoRoutes(content, relativePath);
-            }
-            
-            // Deduplicate routes and prepend mount prefix
-            for (const route of routes) {
-              // Find matching mount prefix from server file
-              const fileName = path.basename(relativePath, path.extname(relativePath));
-              // Try multiple suffix combinations: auth, authRoutes, authRouter, postRoutes, postsRoutes
-              const mountPrefix = mountPrefixes[fileName]
-                || mountPrefixes[fileName + 'Routes']
-                || mountPrefixes[fileName + 'Router']
-                || mountPrefixes[fileName.slice(0, -1) + 'Routes']  // posts → postRoutes
-                || mountPrefixes[fileName.slice(0, -1) + 'Router']
-                || Object.entries(mountPrefixes).find(([k]) => k.toLowerCase() === fileName.toLowerCase())?.[1]
-                || Object.entries(mountPrefixes).find(([k]) => k.toLowerCase().startsWith(fileName.toLowerCase()))?.[1]
-                || '';
-              const fullEndpoint = mountPrefix + route.endpoint;
-
-              const key = `${route.method}:${fullEndpoint}`;
-              if (!seenRoutes.has(key)) {
-                seenRoutes.add(key);
-                allRoutes.push({ ...route, endpoint: fullEndpoint });
-              }
-            }
+            files.push(itemPath);
           }
         } catch {
           // Skip inaccessible files
@@ -366,6 +319,29 @@ function detectApiRoutes(projectPath) {
   }
   
   walkDir(projectPath);
+  const mountPrefixes = detectMountPrefixes(files);
+  for (const file of files) {
+    const ext = path.extname(file).toLowerCase();
+    const relativePath = path.relative(projectPath, file).replace(/\\/g, '/');
+    const content = readFileContent(file);
+    if (!content) continue;
+    let routes = [];
+    if (['.js','.ts','.jsx','.tsx'].includes(ext)) routes = detectExpressRoutes(content, relativePath);
+    else if (ext === '.py') routes = detectFlaskRoutes(content, relativePath);
+    else if (ext === '.java') routes = detectSpringRoutes(content, relativePath);
+    else if (ext === '.go') routes = detectGoRoutes(content, relativePath);
+    for (const route of routes) {
+      for (const prefix of mountPrefixes.get(file) || ['']) {
+        const endpoint = prefix + route.endpoint;
+        const key = route.method + ':' + endpoint;
+        if (!seenRoutes.has(key)) {
+          seenRoutes.add(key);
+          allRoutes.push({ ...route, endpoint });
+        }
+      }
+    }
+  }
+
   
   // Sort routes by endpoint for readability
   allRoutes.sort((a, b) => a.endpoint.localeCompare(b.endpoint));

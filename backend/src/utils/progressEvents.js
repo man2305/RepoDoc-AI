@@ -5,6 +5,7 @@
  */
 
 const { WebSocketServer } = require('ws');
+const { isAllowedOrigin } = require('./corsOrigins');
 
 const wss = new WebSocketServer({ noServer: true });
 
@@ -65,6 +66,11 @@ function emitStatus(jobId, status, message) {
  * Handle an upgrade request by attaching a WebSocket for the requested jobId
  */
 function handleUpgrade(req, socket, head) {
+  const url = new URL(req.url, 'http://localhost');
+  if (url.pathname !== '/ws' || !url.searchParams.get('jobId') || !isAllowedOrigin(req.headers.origin)) {
+    socket.destroy();
+    return;
+  }
   wss.handleUpgrade(req, socket, head, (ws) => {
     wss.emit('connection', ws, req);
   });

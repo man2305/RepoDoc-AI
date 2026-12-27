@@ -263,20 +263,17 @@ function buildProjectContext(projectPath) {
             
             const relativePath = path.relative(projectPath, itemPath).replace(/\\/g, '/');
             
+            // Read the root README explicitly; it also matches HIGH_PRIORITY_PATTERNS.
+            if (/^readme(?:\.md)?$/i.test(relativePath)) {
+              const content = readFileSafely(itemPath);
+              if (content) context.readme = content.substring(0, 5000);
+            }
             // Check if it's a high-priority config file
             if (matchesPatterns(itemPath, HIGH_PRIORITY_PATTERNS)) {
               const content = readFileSafely(itemPath);
               if (content && currentContextSize + content.length < MAX_CONTEXT_CHARS) {
                 context.configFiles[relativePath] = content;
                 currentContextSize += content.length;
-              }
-            }
-            // Check if it's a README
-            else if (item.toLowerCase() === 'readme.md' || item.toLowerCase() === 'readme') {
-              const content = readFileSafely(itemPath);
-              if (content) {
-                context.readme = content.substring(0, 5000); // Limit README to 5KB
-                currentContextSize += context.readme.length;
               }
             }
             // Check if it's a route/controller file
